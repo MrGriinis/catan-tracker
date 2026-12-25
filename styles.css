@@ -243,3 +243,12 @@ dialog img { width: 100%; border-radius: 6px; display: block; }
 .ck-fields span { color: var(--muted); font-size: 12px; }
 .ck-fields b { font-variant-numeric: tabular-nums; }
 #new-game-dialog { max-height: 92dvh; overflow-y: auto; }
+
+.reader-debug.three { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.reader-debug.three figure { align-self: center; }
+#event-reading { font-weight: 600; margin: 4px 0; }
+.latest-dice { flex-wrap: wrap; }
+.event-tile { display: grid; place-items: center; text-align: center; width: 54px; min-height: 54px; border-radius: 10px; font-size: 11px; font-weight: 700; background: #e6e8ed; color: #202734; }
+.event-tile.blue { background: #174e9e; color: white; }
+.event-tile.green { background: #116442; color: white; }
+.event-tile.yellow { background: #ffda27; color: #352a05; }

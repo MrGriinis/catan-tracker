@@ -43,7 +43,7 @@ export function latestRollView(state) {
   const roll = state.rolls.at(-1);
   if (!roll) return '<p class="empty">No rolls yet. Throw the dice, or add one below.</p>';
   return `<div class="latest">
-      <div class="latest-dice">${dieFace(roll.d1, 54, roll.firstColour)}${dieFace(roll.d2, 54, roll.firstColour && 'yellow')}${eventLabel(roll)}</div>
+      <div class="latest-dice">${dieFace(roll.d1, 54, roll.firstColour)}${dieFace(roll.d2, 54, roll.firstColour && 'yellow')}${eventTile(roll)}</div>
       <div class="latest-total">${roll.total}</div>
       <div class="latest-meta">
         <div>Roll ${roll.index + 1} · ${originBadge(roll.origin)}${roll.corrected ? ' <span class="badge">corrected</span>' : ''}</div>
@@ -358,7 +358,12 @@ export function gamesTab(games, currentId) {
   </section>`;
 }
 
-const symbols = {ship:'Barbarian ship', blue:'Politics', green:'Science', yellow:'Trade'};
+export const symbols = {ship:'Barbarian ship', blue:'Politics', green:'Science', yellow:'Trade'};
+function eventTile(roll) {
+  if (!Object.hasOwn(symbols, roll.symbol)) return '';
+  return `<span class="event-tile ${roll.symbol}" aria-label="Event die: ${symbols[roll.symbol]}">${symbols[roll.symbol]}</span>`;
+}
+
 export function eventLabel(roll) {
   return Object.hasOwn(symbols, roll.symbol) ? ' · ' + symbols[roll.symbol] : '';
 }

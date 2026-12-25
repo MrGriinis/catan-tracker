@@ -498,7 +498,7 @@ function pigment(r, g, b) {
   return null;
 }
 
-function readSymbol({data, width, height}, rect) {
+function readSymbol({data, width, height}, rect, rgba) {
   // Ignore the outer rim where another face may be visible.
   const counts = { blue: 0, green: 0, yellow: 0, ship: 0 };
   const extent = { left: 32, right: 0, top: 32, bottom: 0 };
@@ -511,6 +511,11 @@ function readSymbol({data, width, height}, rect) {
       if (px < 0 || py < 0 || px >= width || py >= height) return null;
       const i = 4 * (px + py * width);
       const r = data[i], g = data[i+1], b = data[i+2];
+      const offset = (y * 32 + x) * 4;
+      rgba[offset] = r;
+      rgba[offset + 1] = g;
+      rgba[offset + 2] = b;
+      rgba[offset + 3] = 255;
       const colour = pigment(r,g,b);
       if (colour in counts) counts[colour]++;
       else if (Math.max(r,g,b) < 115) {
@@ -590,12 +595,13 @@ function readColourSet(frame, opts) {
   if (candidates.length > required) return fail('too-many');
   for (const colours of [['red','blue'],['yellow'],['white']].slice(0,required)) {
     const body = candidates.find(c => colours.includes(c.colour));
-    if (!body) return fail('incomplete');
+    if (!body) continue;
     const {rect,colour} = body;
     const pos = {...body,cx:rect.cx,cy:rect.cy};
     if (colour === 'white') {
-      const value = readSymbol(frame,rect);
-      dice.push({...pos,value,pips:[],confidence:value ? 0.8 : 0});
+      const rgba = new Uint8ClampedArray(32 * 32 * 4);
+      const value = readSymbol(frame, rect, rgba);
+      dice.push({...pos, value, pips:[], confidence:value ? 0.8 : 0, view:{rgba, size:32}});
     } else {
       let read = readPips(masks[colour],width,height,rect);
       // If the yellow mask joins adjacent dots, isolate the red ink directly.
@@ -614,6 +620,7 @@ function readColourSet(frame, opts) {
         view:{patch:read.patch,threshold:read.threshold,margin:read.margin,size:PATCH}});
     }
   }
+  if (dice.length !== required) return fail('incomplete');
   if (dice.some(d => d.value == null)) return fail('unreadable');
   return {status:'ok',dice,candidates:required,values:dice.slice(0,2).map(d=>d.value),
     firstColour:dice[0].colour,symbol:dice[2]?.value,confidence:Math.min(...dice.map(d=>d.confidence))};
