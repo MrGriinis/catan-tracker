@@ -41,7 +41,7 @@ export function latestRollView(state) {
   const roll = state.rolls.at(-1);
   if (!roll) return '<p class="empty">No rolls yet. Throw the dice, or add one below.</p>';
   return `<div class="latest">
-      <div class="latest-dice">${dieFace(roll.d1, 54)}${dieFace(roll.d2, 54)}</div>
+      <div class="latest-dice">${dieFace(roll.d1, 54, roll.firstColour)}${dieFace(roll.d2, 54, roll.firstColour && 'yellow')}${eventLabel(roll)}</div>
       <div class="latest-total">${roll.total}</div>
       <div class="latest-meta">
         <div>Roll ${roll.index + 1} · ${originBadge(roll.origin)}${roll.corrected ? ' <span class="badge">corrected</span>' : ''}</div>
@@ -68,6 +68,7 @@ export function diceTab(state, ui) {
     : 'No real camera rolls yet, so recognition accuracy is unmeasured.';
 
   return `
+  ${colourStats(state.rolls)}
   <div class="tiles">
     <div class="tile"><div class="tile-label">Rolls</div><div class="tile-value">${stats.count}</div></div>
     <div class="tile"><div class="tile-label">Sevens</div><div class="tile-value">${stats.sevens}</div>
@@ -101,8 +102,8 @@ function historyTable(state, ui) {
     const editing = ui.editingRoll === r.eventId;
     const options = (selected) => [1, 2, 3, 4, 5, 6].map((v) => `<option ${v === selected ? 'selected' : ''}>${v}</option>`).join('');
     const value = editing
-      ? `<select id="edit-d1" aria-label="Die 1">${options(r.d1)}</select> <select id="edit-d2" aria-label="Die 2">${options(r.d2)}</select>`
-      : `${dieFace(r.d1, 22)} ${dieFace(r.d2, 22)}`;
+      ? `<select id="edit-d1" aria-label="Die 1">${options(r.d1)}</select> <select id="edit-d2" aria-label="Die 2">${options(r.d2)}</select>${editChoice('colour', {red:'Red', blue:'Blue'}, r.firstColour)}${editChoice('symbol', symbols, r.symbol)}`
+      : `${dieFace(r.d1, 22, r.firstColour)} ${dieFace(r.d2, 22, r.firstColour && 'yellow')}${eventLabel(r)}`;
     const actions = editing
       ? `<button class="btn tiny primary" data-action="save-roll" data-id="${esc(r.eventId)}">Save</button> <button class="btn tiny" data-action="cancel-edit">Cancel</button>`
       : `${ui.snapshots.has(r.eventId) ? `<button class="btn tiny" data-action="show-frame" data-id="${esc(r.eventId)}">Frame</button> ` : ''}<button class="btn tiny" data-action="edit-roll" data-id="${esc(r.eventId)}">Edit</button> <button class="btn tiny" data-action="void" data-id="${esc(r.eventId)}">Void</button>`;
@@ -293,8 +294,8 @@ export function playersTab(state) {
 const EVENT_TEXT = {
   GameStarted: (e) => `Game "${e.name}" started with ${e.players.length} players`,
   BoardConfigured: () => 'Board layout saved',
-  DiceRolled: (e) => `Dice rolled: ${e.d1} + ${e.d2} = ${e.d1 + e.d2}`,
-  RollCorrected: (e) => `Roll corrected to ${e.d1} + ${e.d2} = ${e.d1 + e.d2}`,
+  DiceRolled: (e) => `Dice rolled: ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,
+  RollCorrected: (e) => `Roll corrected to ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,
   SettlementBuilt: (e, s) => `${playerName(s, e.player)} built a settlement on I${e.vertex}`,
   CityBuilt: (e, s) => `${playerName(s, e.player)} built a city on I${e.vertex}`,
   RoadBuilt: (e, s) => `${playerName(s, e.player)} built a road on E${e.edge}`,
@@ -343,4 +344,34 @@ export function gamesTab(games, currentId) {
     <p class="muted small">χ² appears after ${CHI_SQUARED_MIN_ROLLS} rolls, because a single game is rarely enough to say anything about the dice. Games are stored in this browser, so export them to keep a backup.</p>
     <div class="row"><label class="btn">Import game JSON<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>`;
+}
+
+const symbols = {ship:'Barbarian ship', blue:'Politics', green:'Science', yellow:'Trade'};
+export function eventLabel(roll) {
+  return Object.hasOwn(symbols, roll.symbol) ? ' · ' + symbols[roll.symbol] : '';
+}
+
+function editChoice(id, choices, selected) {
+  if (!selected) return '';
+  const options = Object.entries(choices).map(([key,label]) =>
+    `<option value="${key}" ${key === selected ? 'selected' : ''}>${label}</option>`).join('');
+  return `<select id="edit-${id}" aria-label="${id}">${options}</select>`;
+}
+
+function colourStats(rolls) {
+  const coloured = rolls.filter(r => r.firstColour);
+  if (!coloured.length) return '';
+  const rows = ['red','blue','yellow'].map(colour => {
+    const values = coloured.filter(r => colour === 'yellow' || r.firstColour === colour)
+      .map(r => colour === 'yellow' ? r.d2 : r.d1);
+    if (!values.length) return '';
+    return `<tr><th>${colour}</th>${[1,2,3,4,5,6].map(n =>
+      `<td>${values.filter(v => v === n).length}</td>`).join('')}</tr>`;
+  }).join('');
+  const events = rolls.filter(r => r.symbol);
+  const count = key => events.filter(r => r.symbol === key).length;
+  const summary = Object.entries(symbols).map(([key,label]) =>
+    `${label} ${count(key)} (${pct(count(key)/events.length)})`).join(' · ');
+  return `<h3>Rolls by colour</h3><table><thead><tr><th>Die</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead><tbody>${rows}</tbody></table>
+    ${events.length ? `<p>${summary}</p><label>Barbarian advance <progress max="7" value="${count('ship')%7}"></progress> ${count('ship')%7}/7</label>` : ''}`;
 }

@@ -9,7 +9,7 @@ import { createStore, memoryStorage } from './game/store.js';
 import { firebaseConfig } from './sync/firebaseConfig.js';
 import { codeFromHash, readLiveDoc } from './sync/liveGame.js';
 import { dieFace, distributionChart, esc, installTooltip } from './ui/charts.js';
-import { boardSvg, describeEvent, productionSummary } from './ui/views.js';
+import { eventLabel, boardSvg, describeEvent, productionSummary } from './ui/views.js';
 
 const COLORS = new Set(['red', 'blue', 'orange', 'white']);
 const playerVar = (color) => `var(--player-${COLORS.has(color) ? color : 'white'})`;
@@ -95,7 +95,7 @@ function feedItems(state) {
     .map(({ event: e }) => {
       // A corrected roll must show the corrected value, not what the camera first read.
       const roll = e.type === 'DiceRolled' ? state.rolls.find((r) => r.eventId === e.id) : null;
-      const shown = roll ? { ...e, d1: roll.d1, d2: roll.d2 } : e;
+      const shown = roll ? { ...e, d1: roll.d1, d2: roll.d2, symbol: roll.symbol } : e;
       const when = new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       return `<li><time>${when}</time><span>${esc(describeEvent(shown, state))}</span></li>`;
     }).join('');
@@ -150,7 +150,7 @@ function render() {
       <section class="card">
         <div class="dash-label">Latest roll${latest?.player ? `, ${esc(name(latest.player))}` : ''}</div>
         ${latest ? `<div class="roll-now">
-          <div class="dice ${isNew ? 'new-roll' : ''}">${dieFace(latest.d1, 62)}${dieFace(latest.d2, 62)}</div>
+          <div class="dice ${isNew ? 'new-roll' : ''}">${dieFace(latest.d1, 62, latest.firstColour)}${dieFace(latest.d2, 62, latest.firstColour && 'yellow')}${eventLabel(latest)}</div>
           <div class="roll-total ${isNew ? 'new-roll' : ''}">${latest.total}</div>
           <div class="roll-detail"><p>${productionSummary(state, latest)}</p></div>
         </div>` : '<p class="empty">Waiting for the first roll.</p>'}

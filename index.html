@@ -31,6 +31,13 @@
           <div class="stage-empty">Camera off</div>
           <div class="sim-banner" id="sim-banner" hidden>SIMULATED CAMERA: synthetic frames, not real dice</div>
         </div>
+        <label>Dice set
+          <select id="dice-mode">
+            <option value="standard">Two white dice</option>
+            <option value="colour">Blue or red + yellow</option>
+            <option value="knights">Cities &amp; Knights · three dice</option>
+          </select>
+        </label>
         <div class="row">
           <select id="source" aria-label="Video source" class="grow">
             <option value="default">Default camera</option>
@@ -84,6 +91,15 @@
 
       <section class="card">
         <h2>Add a roll by hand</h2>
+        <div id="colour-controls" hidden>
+          <label>First die <select id="first-colour"><option>red</option><option>blue</option></select></label>
+          · Second die yellow
+          <label id="symbol-label">Event <select id="manual-symbol">
+            <option value="">Choose event</option><option value="ship">Ship</option>
+            <option value="blue">Blue · Politics</option><option value="green">Green · Science</option>
+            <option value="yellow">Yellow · Trade</option>
+          </select></label>
+        </div>
         <div class="seg-row" id="manual-d1" role="group" aria-label="Die 1"></div>
         <div class="seg-row" id="manual-d2" role="group" aria-label="Die 2"></div>
         <button class="btn primary wide" id="manual-add" data-action="manual-add" disabled>Add roll</button>

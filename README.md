@@ -1,8 +1,18 @@
 # Catan Tracker
 
-A local browser app that watches a pair of dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
+A local browser app that watches dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
 
-> **Recognition has not been tested on real dice yet.** It has only been tested on synthetic frames. Follow [Validate on real dice](#validate-on-real-dice) before trusting recorded rolls.
+## Dice sets in 0.2.0
+
+Choose **Dice set** above the camera controls. This preference stays in the browser. The simulator always uses two white dice.
+
+- **Two white dice** uses the original light dice reader.
+- **Blue or red + yellow** records blue or red as die 1 and yellow as die 2, regardless of position.
+- **Cities & Knights** requires the coloured pair and a white event die. A dark symbol indicates a ship. Blue, green and yellow ink indicate politics, science and trade. Only the two numerical dice contribute to the total.
+
+Use a neutral matte surface, overhead lighting and a tight dice area. The event reader uses ink colour and coverage, so unrelated markings or visible side faces can cause errors. One real ship photo and synthetic examples have been checked. Validate live throws before relying on the results.
+
+Choose the event when entering a roll manually. Edit a recorded event in roll history. The Dice tab counts faces by colour, shows event frequencies and resets barbarian progress every seven ships. Board production still uses base-game rules.
 
 ## Run it
 
@@ -74,7 +84,7 @@ To use your own Firebase project, fill in `src/sync/firebaseConfig.js` and publi
 | Mounting | Use a stand, not your hand | A handheld camera can work, but steadiness makes results more reliable |
 | Angle | Point the camera as straight down as you can | A tilted view works, but straight down is the most reliable |
 | Surface | Use anything clearly darker than the dice | Mid-tone wood has worked. On a very pale table every throw is rejected |
-| Dice | Light dice with dark pips | Red or other dark dice with white pips are not supported yet |
+| Dice | Match the Dice set selector | Use contrasting pips and similarly sized dice |
 | Dice area | Click **Set dice area** and drag around the tray | Keeps out white game pieces, cards and hands |
 | Size | Aim for dice at least 25 pixels wide on the video | Tested down to 18 px, but real sensors are noisier |
 | App window | Keep the tab visible | Browsers slow down background tabs, which delays detection |
@@ -146,7 +156,6 @@ If the results are poor, use **Tuning**: raise the movement threshold if vibrati
 - **Starting resources** from the second settlement are not counted.
 - **Hidden victory-point cards** are excluded from Visible VP.
 - **Harbours, expansions and 5–6 player games.**
-- **Phone as camera.** A phone needs HTTPS to use its camera, so for now use a webcam on the computer running the app, or record on the phone and load the video file. Phones can view the dashboard, as described above.
 
 Inferred turns assume one roll per turn in seating order. Add a missed throw straight away: rolls are kept in the order they were recorded, so any rolls made before you add it are credited to the wrong player.
 

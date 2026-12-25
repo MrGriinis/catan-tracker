@@ -8,7 +8,7 @@ import { createRollDetector } from './rollDetector.js';
 const MAX_WORK_WIDTH = 640;
 const TICK_MS = 66;
 
-export function createPipeline({ video, overlay, onFrame, onEvent }) {
+export function createPipeline({ getMode, video, overlay, onFrame, onEvent }) {
   const work = document.createElement('canvas');
   const workCtx = work.getContext('2d', { willReadFrequently: true });
   const overlayCtx = overlay.getContext('2d');
@@ -76,7 +76,8 @@ export function createPipeline({ video, overlay, onFrame, onEvent }) {
       const [lx, ly] = toVideo(rect.cx, rect.cy - die.side * 0.62);
       const label = good ? String(die.value) : '?';
       ctx.fillStyle = 'rgba(0,0,0,.75)';
-      ctx.fillRect(lx - vw / 44, ly - vw / 24, vw / 22, vw / 20);
+      const labelWidth = ctx.measureText(label).width + 8;
+      ctx.fillRect(lx - labelWidth / 2, ly - vw / 24, labelWidth, vw / 20);
       ctx.fillStyle = good ? '#3ddc6e' : '#fab219';
       ctx.textAlign = 'center';
       ctx.fillText(label, lx, ly);
@@ -101,7 +102,7 @@ export function createPipeline({ video, overlay, onFrame, onEvent }) {
     const frame = workCtx.getImageData(0, 0, w, h);
     const motion = meter.update(frame);
     // Read every frame: on a handheld camera the picture never stops moving.
-    const reading = detectDice(frame);
+    const reading = detectDice(frame, {mode: getMode?.()});
     lastReading = reading;
     const { state, event } = detector.update({ motion, reading });
     drawOverlay();

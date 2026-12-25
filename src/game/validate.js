@@ -14,12 +14,16 @@ function validHex(h) {
   return terrainOk && numberOk;
 }
 
+const validDice = e => isDie(e.d1) && isDie(e.d2)
+  && (e.firstColour === undefined || ['blue', 'red'].includes(e.firstColour))
+  && (e.symbol === undefined || ['blue', 'green', 'yellow', 'ship'].includes(e.symbol));
+
 const CHECKS = {
   GameStarted: (e) => isText(e.name) && Array.isArray(e.players) && e.players.length <= 6
     && e.players.every((p) => isText(p?.id) && isText(p?.name) && isText(p?.color)),
   BoardConfigured: (e) => Array.isArray(e.hexes) && e.hexes.length === TOPOLOGY.hexes.length && e.hexes.every(validHex),
-  DiceRolled: (e) => isDie(e.d1) && isDie(e.d2),
-  RollCorrected: (e) => isDie(e.d1) && isDie(e.d2) && isText(e.target),
+  DiceRolled: (e) => validDice(e),
+  RollCorrected: (e) => validDice(e) && isText(e.target),
   SettlementBuilt: (e) => isText(e.player) && isIndex(e.vertex, TOPOLOGY.vertices),
   CityBuilt: (e) => isText(e.player) && isIndex(e.vertex, TOPOLOGY.vertices),
   RoadBuilt: (e) => isText(e.player) && isIndex(e.edge, TOPOLOGY.edges),
