@@ -529,6 +529,45 @@ function readSymbol({data, width, height}, rect) {
   return null;
 }
 
+// Colour masks erase the shading between faces. Recover the lit face locally,
+// then let readPips resample its rotated, foreshortened rectangle to a square.
+function readLitFace({ data, width, height }, mask, { rect, colour, side }) {
+  const size = Math.ceil(side * 1.6);
+  const left = Math.round(rect.cx - size / 2);
+  const top = Math.round(rect.cy - size / 2);
+  const channel = colour === 'blue' ? 2 : colour === 'yellow' ? 1 : 0;
+  const light = new Uint8Array(size * size);
+  const levels = [];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const px = left + x, py = top + y;
+      if (px < 0 || py < 0 || px >= width || py >= height) continue;
+      const i = py * width + px;
+      if (!mask[i]) continue;
+      const value = data[4 * i + channel];
+      light[y * size + x] = value;
+      levels.push(value);
+    }
+  }
+  if (!levels.length) return null;
+  const hist = histogram(levels);
+  const bright = percentile(hist, levels.length, 0.75);
+  if (bright - percentile(hist, levels.length, 0.25) < 14) return null;
+  const lit = light.map(v => Number(v >= bright * 0.94));
+  const faces = labelComponents(lit, size, size, side * side * 0.18);
+  if (faces.length !== 1) return null;
+  const face = minAreaRect(faces[0].points);
+  face.cx += left;
+  face.cy += top;
+  const ratio = face.w * face.h / (side * side);
+  const shift = (rect.cy - face.cy) / side;
+  if (ratio < 0.3 || ratio > 0.85 || shift < 0.06 || shift > 0.32 ||
+      Math.abs(face.cx - rect.cx) > side * 0.24 ||
+      Math.max(face.w, face.h) > 2 * Math.min(face.w, face.h)) return null;
+  const read = readPips(mask, width, height, face);
+  return read.confidence >= 0.65 ? read : null;
+}
+
 function readColourSet(frame, opts) {
   const {width, height, data} = frame;
   const shorter = Math.min(width,height);
@@ -562,6 +601,13 @@ function readColourSet(frame, opts) {
       // If the yellow mask joins adjacent dots, isolate the red ink directly.
       if (colour === "yellow" && !read.confidence) {
         read = readPips(masks.red,width,height,rect,true);
+      }
+      if (read.confidence < opts.minConfidence || read.value === 6) {
+        const lit = readLitFace(frame, masks[colour], body);
+        // Side pips can also form a valid six with four on top.
+        if (lit && (read.confidence < opts.minConfidence ||
+            (lit.value === 4 && lit.confidence >= 0.8 &&
+             read.pips.some(p => p.y > rect.cy + body.side * 0.26)))) read = lit;
       }
       dice.push({...pos,value:read.confidence >= opts.minConfidence ? read.value : null,
         pips:read.pips,confidence:read.confidence,rawCount:read.value,reason:read.reason,
