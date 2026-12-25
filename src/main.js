@@ -180,11 +180,16 @@ function openGame(id) {
   prefs.save('lastGame', id);
   events = store.events(id);
   state = replay(events);
+  $('#dice-mode').value = state.ck ? 'knights' : prefs.load('diceMode', 'standard');
+  $('#dice-mode').disabled = Boolean(state.ck);
+  $('#manual-symbol').value = '';
+  ui.manual = [null, null];
+  pipeline.setRoi(pipeline.getRoi());
   ui.editingRoll = null;
   ui.uncertain = null;
   ui.selectedPlayer = currentTurnPlayer();
   ui.boardMode = state.board ? 'settlement' : 'layout';
-  ui.draft = state.board ? structuredClone(state.board) : emptyBoard();
+  ui.draft = state.board ? structuredClone(state.board) : emptyBoard(state);
   render();
   publishLive();
 }
@@ -557,8 +562,8 @@ const actions = {
     render();
   },
   brush: ({ brush }) => { ui.brush = brush; render(); },
-  'board-random': () => { ui.draft = randomBoard(); render(); },
-  'board-clear': () => { ui.draft = emptyBoard(); render(); },
+  'board-random': () => { ui.draft = randomBoard(Math.random, state); render(); },
+  'board-clear': () => { ui.draft = emptyBoard(state); render(); },
   'board-cancel': () => {
     ui.draft = structuredClone(state.board);
     ui.boardMode = 'settlement';
@@ -573,6 +578,18 @@ const actions = {
     }, { origin: 'manual', verified: true }));
   },
   'select-player': ({ id }) => { ui.selectedPlayer = id; render(); },
+  'city-choice': ({id,site,choice}) => {
+    const event = manualEvent('CitySelected',{player:id,vertex:Number(site),action:choice});
+    const reason = replay([...events,event]).timeline.at(-1).rejected;
+    if (reason) toast(reason);
+    else dispatch(event);
+  },
+  improve: ({ id, field, delta }) => {
+    const event = manualEvent('CityUpdated', {player:id, field, delta:Number(delta)});
+    const reason = replay([...events, event]).timeline.at(-1).rejected;
+    if (reason) toast(reason);
+    else dispatch(event);
+  },
   knight: ({ id }) => dispatch(makeEvent('DevelopmentCardPlayed', { player: id, card: 'knight' }, { origin: 'manual', verified: true })),
   'open-game': ({ id }) => openGame(id),
   'roll-sim': () => ui.sim?.roll(),
@@ -680,7 +697,7 @@ $('#undo').addEventListener('click', () => {
 $('#game-select').addEventListener('change', (e) => openGame(e.target.value));
 $('#new-game').addEventListener('click', () => openNewGameDialog());
 
-const PLAYER_COLORS = ['red', 'blue', 'orange', 'white'];
+const PLAYER_COLORS = ['red', 'blue', 'orange', 'white', 'green', 'brown'];
 function playerRow(i) {
   const color = PLAYER_COLORS[i];
   const name = color[0].toUpperCase() + color.slice(1);
@@ -700,7 +717,9 @@ function openNewGameDialog() {
 }
 $('#new-game-form').elements.count.addEventListener('change', (e) => {
   const n = Number(e.target.value);
-  $('#player-rows').innerHTML = Array.from({ length: n }, (_, i) => playerRow(i)).join('');
+  const rows = $('#player-rows');
+  while (rows.children.length > n) rows.lastElementChild.remove();
+  for (let i = rows.children.length; i < n; i++) rows.insertAdjacentHTML('beforeend', playerRow(i));
 });
 $('#new-game-cancel').addEventListener('click', () => $('#new-game-dialog').close());
 $('#new-game-dialog').addEventListener('cancel', (e) => {
@@ -722,7 +741,7 @@ $('#new-game-form').addEventListener('submit', (e) => {
   const id = `g${Date.now().toString(36)}`;
   const name = form.elements.name.value.trim() || 'Game';
   store.createGame(id, name);
-  store.append(id, makeEvent('GameStarted', { gameId: id, name, players }, { origin: 'manual', verified: true }));
+  store.append(id, makeEvent('GameStarted', { gameId: id, name, players, variant: form.elements.variant.value }, { origin: 'manual', verified: true }));
   $('#new-game-dialog').close();
   openGame(id);
 });

@@ -1,7 +1,8 @@
 // Read-only player dashboard. It writes nothing: it rebuilds state from the same event log
 // as the tracker, and follows whichever game the tracker has open. On the tracker's computer
 // it reads local storage. On other devices it receives the log from the server.
-import { RESOURCES } from './game/board.js';
+import { overview, cityCard } from './ui/knights.js';
+import { goods } from './game/board.js';
 import { playerSummaries, replay } from './game/engine.js';
 import { expectedPerRoll } from './game/rules.js';
 import { diceStats } from './game/stats.js';
@@ -11,7 +12,7 @@ import { codeFromHash, readLiveDoc } from './sync/liveGame.js';
 import { dieFace, distributionChart, esc, installTooltip } from './ui/charts.js';
 import { eventLabel, boardSvg, describeEvent, productionSummary } from './ui/views.js';
 
-const COLORS = new Set(['red', 'blue', 'orange', 'white']);
+const COLORS = new Set(['red', 'blue', 'orange', 'white', 'green', 'brown']);
 const playerVar = (color) => `var(--player-${COLORS.has(color) ? color : 'white'})`;
 const dot = (color) => `<i class="pdot" style="background:${playerVar(color)}"></i>`;
 const VIEW_ONLY = { boardMode: 'view', draft: null, selectedPlayer: null };
@@ -47,24 +48,25 @@ function openGameId() {
 }
 
 function playerCard(state, p, isNext) {
-  const filled = Math.min(10, p.visibleVP);
-  const track = Array.from({ length: 10 }, (_, i) => `<i ${i < filled ? `style="background:${playerVar(p.color)}"` : ''}></i>`).join('');
+  const goal = state.ck ? 13 : 10;
+  const filled = Math.min(goal, p.visibleVP);
+  const track = Array.from({ length: goal }, (_, i) => `<i ${i < filled ? `style="background:${playerVar(p.color)}"` : ''}></i>`).join('');
   // Derived from the replayed roll, so a corrected roll updates this too.
   const production = state.rolls.at(-1)?.production;
   const gains = production?.byPlayer[p.id] ?? {};
-  const sumOf = (byResource) => RESOURCES.reduce((sum, r) => sum + (byResource?.[r] ?? 0), 0);
+  const sumOf = (byResource) => goods(state).reduce((sum, r) => sum + (byResource?.[r] ?? 0), 0);
   const gained = sumOf(gains);
   const blockedNow = sumOf(production?.blocked[p.id]);
-  const resources = RESOURCES.map((r) => `<div class="${gains[r] ? 'got' : ''}"><i style="background:var(--res-${r})"></i><b>${gains[r] ? `+${gains[r]}` : '–'}</b><span>${r}</span><small>total ${p.produced[r]}</small></div>`).join('');
+  const resources = goods(state).map((r) => `<div class="${gains[r] ? 'got' : ''}"><i style="background:var(--res-${r})"></i><b>${gains[r] ? `+${gains[r]}` : '–'}</b><span>${r}</span><small>total ${p.produced[r]}</small></div>`).join('');
   const blocked = sumOf(p.lostToRobber);
   return `<section class="card player-card ${isNext ? 'next' : ''}">
     <div class="player-head">${dot(p.color)}<span class="name">${esc(p.name)}</span>${isNext ? '<span class="next-tag">Next to roll</span>' : ''}</div>
     <div class="vp"><span class="vp-value">${p.visibleVP}</span><span class="muted">visible VP</span></div>
-    <div class="vp-track" role="img" aria-label="${p.visibleVP} of 10 victory points"> ${track}</div>
+    <div class="vp-track" style="grid-template-columns:repeat(${goal},1fr)" role="img" aria-label="${p.visibleVP} of ${goal} victory points"> ${track}</div>
     <div class="awards">
       ${p.longestRoad ? '<span class="badge">Longest Road</span>' : ''}
       ${p.largestArmy ? '<span class="badge">Largest Army</span>' : ''}
-      ${p.visibleVP >= 10 ? '<span class="badge">10 visible points</span>' : ''}
+      ${p.visibleVP >= goal ? `<span class="badge">${goal} visible points</span>` : ''}
     </div>
     <div class="round">
       <div class="round-head">
@@ -72,14 +74,15 @@ function playerCard(state, p, isNext) {
         <b>${gained ? `+${gained} card${gained === 1 ? '' : 's'}` : 'nothing'}</b>
         ${blockedNow ? `<span class="round-blocked" title="Blocked by the robber">⚠ ${blockedNow} blocked</span>` : ''}
       </div>
-      <div class="res" aria-label="Resources gained from the latest roll, with game totals">${resources}</div>
+      <div class="res ${state.ck ? 'commodities' : ''}" aria-label="Resources gained from the latest roll, with game totals">${resources}</div>
     </div>
     <div class="counts">
       <div><b>${p.settlements}</b><span>settlements</span></div>
       <div><b>${p.cities}</b><span>cities</span></div>
       <div><b>${p.roads}</b><span>roads</span></div>
-      <div><b>${p.knights}</b><span>knights</span></div>
+      <div><b>${p.knights}</b><span>${state.ck ? 'strength':'knights'}</span></div>
     </div>
+    ${cityCard(state,p)}
     <div class="player-foot">
       <span>Game total <b>${p.totalProduced}</b>${blocked ? ` · blocked <b>${blocked}</b>` : ''}</span>
       <span>Expected <b>${expectedPerRoll(state, p.id).toFixed(2)}</b> per roll</span>
@@ -142,9 +145,11 @@ function render() {
       ${REMOTE ? '' : '<a class="btn" href="index.html">Tracker</a>'}
     </header>
     ${state.needsRobberMove ? `<div class="dash-alert">⚠ 7 rolled: ${esc(name(latest.player))} moves the robber</div>` : ''}
+    ${overview(state)}
     <div class="dash-now">
       <section class="card">
         <div class="dash-label">Next to roll</div>
+        ${players.length > 4 ? `<small>Paired with ${esc(players[(state.rolls.length+3)%players.length].name)}</small>` : ''}
         <div class="next-name">${next ? `${dot(next.color)}${esc(next.name)}` : '–'}</div>
       </section>
       <section class="card">
@@ -156,7 +161,7 @@ function render() {
         </div>` : '<p class="empty">Waiting for the first roll.</p>'}
       </section>
     </div>
-    <div class="dash-players ${players.length % 2 ? '' : 'even'}" style="--players:${players.length || 1}">${players.map((p) => playerCard(state, p, p.id === next?.id)).join('')}</div>
+    <div class="dash-players ${players.length > 4 ? 'extended':''} ${players.length % 2 ? '' : 'even'}" style="--players:${players.length || 1}">${players.map((p) => playerCard(state, p, p.id === next?.id)).join('')}</div>
     <div class="dash-lower">
       <section class="card">
         <h3>Board${state.robberHex != null ? ` · robber on H${state.robberHex}` : ''}</h3>

@@ -72,3 +72,12 @@
 @media (max-width: 900px) {
   .dash-now, .dash-lower { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (min-width: 960px) {
+  .dash-players.extended { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 581px) and (max-width: 959px) {
+  .dash-players.extended { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.res.commodities { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.roll-now .dice { flex-wrap: wrap; }
