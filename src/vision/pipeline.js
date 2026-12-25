@@ -125,6 +125,7 @@ export function createPipeline({ getMode, video, overlay, onFrame, onEvent }) {
       lastReading = null;
       overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
     },
+    checkNow() { detector.checkNow(); },
     running: () => timer != null,
     setRoi(next) {
       roi = next;

@@ -17,6 +17,7 @@ import {
 
 const $ = (selector) => document.querySelector(selector);
 const STATUS_TEXT = {
+  unstable: 'Readings disagree. Hold the camera steady and tap Check dice',
   'no-dice': 'No dice in view',
   'low-contrast': 'No dice found (dice need a darker surface behind them)',
   'one-die': 'Only one die found',
@@ -307,12 +308,12 @@ const pipeline = createPipeline({
   },
   onEvent(event) {
     if (event.type === 'roll') onDetectedRoll(event);
+    else if (event.type === 'ignored' && event.requested) toast('Same dice as the last roll. No duplicate added.');
     else if (event.type === 'uncertain') {
       ui.uncertain = event;
+      toast('Roll unreadable. Check dice or enter the roll manually.');
       renderUncertain();
     }
-    // A resting-dice check that finds nothing new is normal, so it gets no message: on an
-    // unsteady camera it happens constantly.
   },
 });
 
@@ -350,6 +351,7 @@ function stopSource() {
   ui.sourceKind = null;
   $('#stage').classList.remove('live');
   $('#source-stop').hidden = true;
+  $('#check-dice').hidden = true;
   $('#source-start').hidden = false;
   $('#sim-controls').hidden = true;
   $('#sim-banner').hidden = true;
@@ -362,6 +364,7 @@ function beginSource(kind) {
   ui.sourceKind = kind;
   $('#stage').classList.add('live');
   $('#source-stop').hidden = false;
+  $('#check-dice').hidden = false;
   $('#source-start').hidden = true;
   pipeline.start();
 }
@@ -728,6 +731,12 @@ $('#dice-mode').addEventListener('change', () => {
   renderManual();
 });
 $('#manual-symbol').addEventListener('change', renderManual);
+$('#check-dice').addEventListener('click', () => {
+  ui.uncertain = null;
+  renderUncertain();
+  pipeline.checkNow();
+  toast('Checking dice…');
+});
 $('#source-start').addEventListener('click', startSelectedSource);
 $('#source-stop').addEventListener('click', stopSource);
 $('#video-file').addEventListener('change', (e) => {
