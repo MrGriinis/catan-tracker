@@ -12,7 +12,7 @@ import { createPipeline } from './vision/pipeline.js';
 import { createSimCamera } from './vision/simCamera.js';
 import { esc, installTooltip } from './ui/charts.js';
 import {
-  boardTab, describeEvent, diceTab, gamesTab, latestRollView, playersTab, timelineTab,
+  symbols, boardTab, describeEvent, diceTab, gamesTab, latestRollView, playersTab, timelineTab,
 } from './ui/views.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -265,17 +265,39 @@ function toast(message) {
 function renderReaderDebug(reading) {
   const box = $('#reader-debug');
   const dice = reading?.dice ?? [];
-  box.hidden = !$('#debug-toggle').checked || !dice.length;
+  const knights = diceMode() === 'knights' && ui.sourceKind !== 'sim';
+  const event = knights && dice.find(d => d.colour === 'white');
+  const status = $('#event-reading');
+  status.hidden = !knights || !reading;
+  const label = event?.value ? symbols[event.value]
+    : event ? 'Symbol unclear' : reading?.status === 'too-many' ? 'Too many objects' : 'White die not found';
+  if (!status.hidden) status.textContent = 'Event die · ' + label;
+  box.hidden = !$('#debug-toggle').checked || !reading || (!knights && !dice.length);
   if (box.hidden) return;
-  dice.slice(0, 2).forEach((die, i) => {
-    const slot = box.children[i];
-    slot.hidden = false;
+  box.classList.toggle('three', knights);
+  const slots = knights ? [dice.find(d => ['red','blue'].includes(d.colour)),
+    dice.find(d => d.colour === 'yellow'), event] : dice;
+  Array.from(box.children).forEach((slot, i) => {
+    const die = slots[i];
+    slot.hidden = !knights && !die;
+    const preview = slot.querySelector('canvas');
+    preview.hidden = !die;
+    if (!die) {
+      slot.querySelector('span').textContent = ['Red/blue missing','Yellow missing',label][i];
+      return;
+    }
     const { patch, threshold, size } = die.view;
     const canvas = slot.querySelector('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(size, size);
+    if (die === event) {
+      image.data.set(die.view.rgba);
+      ctx.putImageData(image, 0, 0);
+      slot.querySelector('span').textContent = label;
+      return;
+    }
     for (let p = 0; p < patch.length; p++) {
       const dark = patch[p] < threshold;
       image.data[p * 4] = dark ? 255 : patch[p];
@@ -288,7 +310,7 @@ function renderReaderDebug(reading) {
       ? `Reads ${die.value} (${Math.round(die.confidence * 100)}%)`
       : die.reason ?? `Too unsure (${Math.round(die.confidence * 100)}%)`;
   });
-  if (dice.length < 2) box.children[1].hidden = true;
+
 }
 
 const video = $('#video');
@@ -360,6 +382,7 @@ function stopSource() {
   $('#source-start').hidden = false;
   $('#sim-controls').hidden = true;
   $('#sim-banner').hidden = true;
+  renderReaderDebug(null);
   $('#reader-status').textContent = 'Camera off';
   $('#motion-bar').style.width = '0';
   for (const s of STATES) $(`#state-${s}`).classList.remove('on');
@@ -796,6 +819,7 @@ $('#roi-reset').addEventListener('click', () => {
 });
 $('#debug-toggle').addEventListener('change', (e) => {
   pipeline.setDebug(e.target.checked);
+  if (!e.target.checked) $('#reader-debug').hidden = true;
   prefs.save('debug', e.target.checked);
 });
 $('#motion-sensitivity').addEventListener('input', (e) => {

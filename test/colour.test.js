@@ -76,3 +76,21 @@ test('corrections, undo and views use the replayed event', () => {
   events[1].symbol = 'invalid';
   assert.equal(validEvents(events),false);
 });
+
+test('event preview uses the sampled colour pixels, even on unreadable faces', () => {
+  for (const symbol of ['ship','green','yellow','blue','white']) {
+    const event = read(symbol).dice[2];
+    assert.equal(event.view.size,32);
+    const center = 4 * (16 * 32 + 16);
+    assert.deepEqual([...event.view.rgba.slice(center,center+4)], [...inks[symbol],255]);
+  }
+});
+
+test('missing numbered die still allows an event preview without confirming', () => {
+  const input = frame('green');
+  for (let y=0;y<input.height;y++) input.data.fill(0,4*y*input.width,4*(y*input.width+80));
+  const result = detectDice(input,{mode:'knights'});
+  assert.equal(result.status,'incomplete');
+  assert.equal(result.dice.find(d => d.colour === 'white').value,'green');
+  assert.equal(result.values,undefined);
+});

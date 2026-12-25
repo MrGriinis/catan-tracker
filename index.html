@@ -56,11 +56,13 @@
           <li id="state-CONFIRMED">Confirmed</li>
         </ol>
         <p class="status" id="reader-status" aria-live="polite">Camera off</p>
+        <p id="event-reading" class="small" hidden></p>
         <div class="meter" title="Motion in the dice area. The tick marks the movement threshold."><div id="motion-bar"></div><i id="motion-mark"></i></div>
 
         <div class="reader-debug" id="reader-debug" hidden aria-label="Each die as the reader sees it">
           <figure><canvas></canvas><span></span></figure>
           <figure><canvas></canvas><span></span></figure>
+          <figure hidden><canvas></canvas><span></span></figure>
         </div>
 
         <div id="sim-controls" hidden>
