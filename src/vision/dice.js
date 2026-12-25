@@ -442,6 +442,7 @@ function evaluate(mask, gray, width, height, opts, limits) {
  */
 export function detectDice(frame, options = {}) {
   const opts = { ...DEFAULT_DICE_OPTIONS, ...options };
+  if (opts.mode === "colour" || opts.mode === "knights") return readColourSet(frame, opts);
   const { width, height } = frame;
   const gray = toGray(frame);
   const hist = histogram(gray);
@@ -483,4 +484,86 @@ export function detectDice(frame, options = {}) {
 const STATUS_RANK = { ok: 5, unreadable: 4, 'size-mismatch': 3, 'one-die': 2, 'too-many': 1, 'no-dice': 0 };
 function rank(result) {
   return STATUS_RANK[result.status] + result.confidence;
+}
+
+// Separate body masks keep adjacent colours apart. In each mask the pips
+// become dark holes, independent of whether the ink is lighter or darker.
+function pigment(r, g, b) {
+  if (r > 85 && r > g * 2.1 && r > b * 1.45) return 'red';
+  if (b > 70 && b > r * 1.4 && b > g * 1.18) return 'blue';
+  if (g > 65 && g > r * 1.22 && g > b * 1.12) return 'green';
+  if (r > 110 && g > r * 0.69 && g < r * 1.18 && b < g * 0.52) return 'yellow';
+  if (Math.min(r,g,b) > 135 && Math.max(r,g,b) - Math.min(r,g,b) < 55) return 'white';
+  return null;
+}
+
+function readSymbol({data, width, height}, rect) {
+  // Ignore the outer rim where another face may be visible.
+  const counts = { blue: 0, green: 0, yellow: 0, ship: 0 };
+  const extent = { left: 32, right: 0, top: 32, bottom: 0 };
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const u = (x - 15.5) * rect.w / 44;
+      const v = (y - 15.5) * rect.h / 44;
+      const px = Math.floor(rect.cx + u * rect.ux - v * rect.uy);
+      const py = Math.floor(rect.cy + u * rect.uy + v * rect.ux);
+      if (px < 0 || py < 0 || px >= width || py >= height) return null;
+      const i = 4 * (px + py * width);
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const colour = pigment(r,g,b);
+      if (colour in counts) counts[colour]++;
+      else if (Math.max(r,g,b) < 115) {
+        counts.ship++;
+        extent.left = Math.min(extent.left,x);
+        extent.right = Math.max(extent.right,x);
+        extent.top = Math.min(extent.top,y);
+        extent.bottom = Math.max(extent.bottom,y);
+      }
+    }
+  }
+  const [first, second] = ['blue','green','yellow'].sort((a,b) => counts[b]-counts[a]);
+  if (counts[first] >= 55 && counts[first] > counts[second]*2) return first;
+  if (counts[first] < 30 && counts.ship > 100 && counts.ship < 550
+      && extent.right-extent.left > 12 && extent.bottom-extent.top > 12) return 'ship';
+  return null;
+}
+
+function readColourSet(frame, opts) {
+  const {width, height, data} = frame;
+  const shorter = Math.min(width,height);
+  const limits = { minSide: Math.max(10,shorter*opts.minSideFraction), maxSide: shorter*opts.maxSideFraction };
+  const masks = {};
+  for (const colour of ['red','blue','yellow','white']) masks[colour] = new Uint8Array(width*height);
+  for (let i=0, p=0; i<width*height; i++, p+=4) {
+    const mask = masks[pigment(data[p],data[p+1],data[p+2])];
+    if (mask) mask[i] = 255;
+  }
+  const bodies = Object.entries(masks).flatMap(([colour,mask]) =>
+    findCandidates(mask,width,height,opts,limits).map(c => ({...c,colour})));
+  // Small patches of opposite ink (including a coloured gate) are not dice.
+  const largest = bodies.reduce((n,c) => Math.max(n,c.side),0);
+  const candidates = bodies.filter(c => c.side >= largest / 1.45);
+  const dice = [];
+  const fail = status => ({status,dice,confidence:0,candidates:candidates.length});
+  if (!candidates.length) return fail('no-dice');
+  const required = opts.mode === 'knights' ? 3 : 2;
+  if (candidates.length > required) return fail('too-many');
+  for (const colours of [['red','blue'],['yellow'],['white']].slice(0,required)) {
+    const body = candidates.find(c => colours.includes(c.colour));
+    if (!body) return fail('incomplete');
+    const {rect,colour} = body;
+    const pos = {...body,cx:rect.cx,cy:rect.cy};
+    if (colour === 'white') {
+      const value = readSymbol(frame,rect);
+      dice.push({...pos,value,pips:[],confidence:value ? 0.8 : 0});
+    } else {
+      const read = readPips(masks[colour],width,height,rect);
+      dice.push({...pos,value:read.confidence >= opts.minConfidence ? read.value : null,
+        pips:read.pips,confidence:read.confidence,rawCount:read.value,reason:read.reason,
+        view:{patch:read.patch,threshold:read.threshold,margin:read.margin,size:PATCH}});
+    }
+  }
+  if (dice.some(d => d.value == null)) return fail('unreadable');
+  return {status:'ok',dice,candidates:required,values:dice.slice(0,2).map(d=>d.value),
+    firstColour:dice[0].colour,symbol:dice[2]?.value,confidence:Math.min(...dice.map(d=>d.confidence))};
 }

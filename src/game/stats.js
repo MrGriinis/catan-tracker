@@ -100,7 +100,7 @@ export function rollsToCsv(state) {
   const name = (id) => state.players.find((p) => p.id === id)?.name ?? '';
   const header = [
     'game', 'roll', 'timestamp', 'player_inferred', 'die_1', 'die_2', 'total', 'origin',
-    'confidence', 'corrected', 'detected_as', 'production',
+    'confidence', 'corrected', 'detected_as', 'production', 'first_colour', 'event_die',
   ];
   const lines = state.rolls.map((r) => {
     const production = r.production
@@ -111,7 +111,7 @@ export function rollsToCsv(state) {
     return [
       state.game?.name, r.index + 1, r.ts, name(r.player), r.d1, r.d2, r.total, r.origin,
       r.confidence == null ? '' : r.confidence.toFixed(3),
-      r.corrected, r.detected ? `${r.detected.d1}+${r.detected.d2}` : '', production,
+      r.corrected, r.detected ? `${r.detected.d1}+${r.detected.d2}` : '', production, r.firstColour ?? '', r.symbol ?? '',
     ].map(csvCell).join(',');
   });
   return [header.join(','), ...lines].join('\r\n');

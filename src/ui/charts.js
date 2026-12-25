@@ -165,8 +165,9 @@ const PIPS = {
   6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],
 };
 
-export function dieFace(value, size = 48) {
+export function dieFace(value, size = 48, colour) {
+  const tint = ['red','blue','yellow'].includes(colour) ? ' ' + colour : '';
   const dots = (PIPS[value] ?? []).map(([c, r]) => `<circle cx="${25 + c * 25}" cy="${25 + r * 25}" r="7"></circle>`).join('');
-  return `<svg class="die" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="Die showing ${value}">
+  return `<svg class="die${tint}" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="Die showing ${value}">
     <rect x="3" y="3" width="94" height="94" rx="16"></rect>${dots}</svg>`;
 }

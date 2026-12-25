@@ -22,11 +22,18 @@ export const DEFAULT_ROLL_OPTIONS = {
 function samePosition(a, b, tolerance) {
   if (!a || !b || a.length !== b.length) return false;
   const close = (p, q) => Math.hypot(p.cx - q.cx, p.cy - q.cy) <= tolerance * ((p.side + q.side) / 2);
+  if (a[0].colour) return a.every((die,i) => close(die,b[i]));
   return (close(a[0], b[0]) && close(a[1], b[1])) || (close(a[0], b[1]) && close(a[1], b[0]));
 }
 
 /** Compares the offset between the two dice, which camera shake leaves unchanged. */
 function sameSpacing(a, b, tolerance) {
+  if (a?.[0]?.colour && a.length === b?.length) {
+    return a.slice(1).every((die,i) => Math.hypot(
+      die.cx - a[0].cx - (b[i+1].cx - b[0].cx),
+      die.cy - a[0].cy - (b[i+1].cy - b[0].cy),
+    ) <= tolerance * die.side);
+  }
   if (a?.length !== 2 || b?.length !== 2) return false;
   const ax = a[1].cx - a[0].cx;
   const ay = a[1].cy - a[0].cy;
@@ -37,7 +44,9 @@ function sameSpacing(a, b, tolerance) {
   return difference <= tolerance * ((a[0].side + a[1].side) / 2);
 }
 
-const valueKey = (values) => [...values].sort((x, y) => x - y).join();
+const valueKey = ({values, firstColour, symbol}) => firstColour
+  ? [firstColour, ...values, symbol].join()
+  : [...values].sort((x, y) => x - y).join();
 
 export function createRollDetector(options = {}) {
   const cfg = { ...DEFAULT_ROLL_OPTIONS, ...options };
@@ -60,10 +69,10 @@ export function createRollDetector(options = {}) {
   /** Returns the agreeing readings once the recent frames settle on one result. */
   function consensus(reading) {
     if (reading?.status !== 'ok') return null;
-    const key = valueKey(reading.values);
+    const key = valueKey(reading);
     const readings = recent.filter(Boolean);
     const agreeing = readings.filter(
-      (r) => valueKey(r.values) === key && sameSpacing(r.dice, reading.dice, cfg.steadyTolerance),
+      (r) => valueKey(r) === key && sameSpacing(r.dice, reading.dice, cfg.steadyTolerance),
     );
     // Frames the camera couldn't read don't count against a throw, because real video drops
     // in and out. A different value does: the dice would not really have settled.
@@ -72,7 +81,7 @@ export function createRollDetector(options = {}) {
   }
 
   function finishThrow(reading, agreeing, isMoving) {
-    const key = valueKey(reading.values);
+    const key = valueKey(reading);
     // On a still camera the dice must have changed place. On a shaking one every position
     // shifts, so the spacing between the dice has to tell instead.
     const unchanged = key === restKey && (
@@ -94,6 +103,8 @@ export function createRollDetector(options = {}) {
         type: 'roll',
         d1: reading.values[0],
         d2: reading.values[1],
+        ...(reading.firstColour && {firstColour: reading.firstColour}),
+        ...(reading.symbol && {symbol: reading.symbol}),
         confidence: Math.min(...agreeing.map((r) => r.confidence)),
         frames: agreeing.length,
       },
@@ -107,7 +118,7 @@ export function createRollDetector(options = {}) {
     if (frame <= cfg.warmupFrames) {
       if (reading?.status === 'ok') {
         restPose = reading.dice;
-        restKey = valueKey(reading.values);
+        restKey = valueKey(reading);
       }
       return { state, event: null };
     }

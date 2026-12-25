@@ -20,9 +20,10 @@ const STATUS_TEXT = {
   'no-dice': 'No dice in view',
   'low-contrast': 'No dice found (dice need a darker surface behind them)',
   'one-die': 'Only one die found',
-  'too-many': 'More than two die-like objects: narrow the dice area',
+  'too-many': 'Too many die-like objects: narrow the dice area',
   'size-mismatch': 'Two objects found, but their sizes differ too much',
-  unreadable: 'Dice found, but the pips are unreadable',
+  incomplete: 'Waiting for the selected dice set',
+  unreadable: 'Check the pips or event symbol',
 };
 const STATES = ['WAITING', 'MOVEMENT', 'SETTLING', 'CONFIRMED'];
 const UNSTEADY_AFTER_FRAMES = 45; // about 3 seconds of constant motion
@@ -192,8 +193,8 @@ function currentTurnPlayer() {
   return state.players[state.rolls.length % state.players.length].id;
 }
 
-function addRoll(d1, d2, meta) {
-  dispatch(makeEvent('DiceRolled', { d1, d2 }, meta));
+function addRoll(d1, d2, meta, {firstColour, symbol} = {}) {
+  dispatch(makeEvent('DiceRolled', { d1, d2, ...(firstColour && {firstColour}), ...(symbol && {symbol}) }, meta));
   ui.selectedPlayer = state.rolls.at(-1)?.player ?? ui.selectedPlayer;
   return events.at(-1).id;
 }
@@ -227,7 +228,10 @@ function renderManual() {
   const row = (die) => [1, 2, 3, 4, 5, 6].map((v) => `<button class="seg ${ui.manual[die] === v ? 'on' : ''}" data-action="manual-pick" data-die="${die}" data-value="${v}" aria-label="Die ${die + 1}: ${v}">${v}</button>`).join('');
   $('#manual-d1').innerHTML = row(0);
   $('#manual-d2').innerHTML = row(1);
-  $('#manual-add').disabled = !(ui.manual[0] && ui.manual[1]);
+  $('#colour-controls').hidden = diceMode() === 'standard';
+  $('#symbol-label').hidden = diceMode() !== 'knights';
+  $('#manual-add').disabled = !(ui.manual[0] && ui.manual[1])
+    || (diceMode() === 'knights' && !$('#manual-symbol').value);
 }
 
 function renderUncertain() {
@@ -283,7 +287,9 @@ function renderReaderDebug(reading) {
 
 const video = $('#video');
 const overlay = $('#overlay');
+const diceMode = () => $('#dice-mode').value;
 const pipeline = createPipeline({
+  getMode: () => ui.sourceKind === 'sim' ? 'standard' : diceMode(),
   video,
   overlay,
   onFrame({ motion, reading, state: machine, threshold }) {
@@ -292,7 +298,7 @@ const pipeline = createPipeline({
     }
     $('#motion-bar').style.width = `${Math.min(100, (motion / (threshold * 5)) * 100)}%`;
     let text;
-    if (reading.status === 'ok') text = `Reading ${reading.values[0]} + ${reading.values[1]} (${Math.round(reading.confidence * 100)}% confidence)`;
+    if (reading.status === 'ok') text = `Reading ${reading.values[0]} + ${reading.values[1]}${reading.symbol ? " · " + reading.symbol : ""} (${Math.round(reading.confidence * 100)}% confidence)`;
     else text = STATUS_TEXT[reading.status] ?? reading.status;
     unsteadyFrames = motion > threshold ? unsteadyFrames + 1 : 0;
     if (unsteadyFrames > UNSTEADY_AFTER_FRAMES) text += '. The camera looks unsteady: a stand gives the best results.';
@@ -317,7 +323,7 @@ function onDetectedRoll(detected) {
     origin: simulated ? 'simulated' : 'camera',
     confidence: detected.confidence,
     verified: false,
-  });
+  }, detected);
   ui.snapshots.set(id, detected.snapshot);
   if (ui.snapshots.size > 40) ui.snapshots.delete(ui.snapshots.keys().next().value);
   if (simulated && ui.sim) {
@@ -478,7 +484,11 @@ const actions = {
     renderManual();
   },
   'manual-add': () => {
-    addRoll(ui.manual[0], ui.manual[1], { origin: 'manual', verified: true });
+    addRoll(ui.manual[0], ui.manual[1], { origin: 'manual', verified: true }, {
+      firstColour: diceMode() !== 'standard' && $('#first-colour').value,
+      symbol: diceMode() === 'knights' && $('#manual-symbol').value,
+    });
+    $('#manual-symbol').value = '';
     ui.manual = [null, null];
     ui.uncertain = null;
     render();
@@ -489,7 +499,10 @@ const actions = {
     const d1 = Number($('#edit-d1').value);
     const d2 = Number($('#edit-d2').value);
     ui.editingRoll = null;
-    dispatch(makeEvent('RollCorrected', { target: id, d1, d2 }, { origin: 'manual', verified: true }));
+    dispatch(makeEvent('RollCorrected', { target: id, d1, d2,
+      ...($('#edit-symbol') && {symbol: $('#edit-symbol').value}),
+      ...($('#edit-colour') && {firstColour: $('#edit-colour').value}),
+    }, { origin: 'manual', verified: true }));
   },
   void: ({ id }) => dispatch(makeEvent('EventVoided', { target: id }, { origin: 'manual', verified: true })),
   restore: ({ id }) => {
@@ -707,6 +720,14 @@ document.addEventListener('change', async (e) => {
   }
 });
 
+$('#dice-mode').value = prefs.load('diceMode', 'standard');
+$('#dice-mode').addEventListener('change', () => {
+  prefs.save('diceMode', diceMode());
+  pipeline.setRoi(pipeline.getRoi());
+  $('#manual-symbol').value = '';
+  renderManual();
+});
+$('#manual-symbol').addEventListener('change', renderManual);
 $('#source-start').addEventListener('click', startSelectedSource);
 $('#source-stop').addEventListener('click', stopSource);
 $('#video-file').addEventListener('change', (e) => {

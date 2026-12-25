@@ -84,6 +84,8 @@ function applyRoll(state, event, correction) {
     index,
     d1,
     d2,
+    firstColour: correction?.firstColour ?? event.firstColour,
+    symbol: correction?.symbol ?? event.symbol,
     total,
     ts: event.ts,
     origin: event.origin,
