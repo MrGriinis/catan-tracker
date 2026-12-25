@@ -268,7 +268,7 @@ function topFaceBounds(patch, white, lo, hi) {
   };
 }
 
-function readPips(gray, width, height, rect) {
+function readPips(gray, width, height, rect, invert = false) {
   const side = (rect.w + rect.h) / 2;
   const patch = new Uint8Array(PATCH * PATCH);
   const lo = Math.floor(PATCH * PIP_MARGIN);
@@ -278,11 +278,12 @@ function readPips(gray, width, height, rect) {
     const v = ((py + 0.5) / PATCH - 0.5) * rect.h;
     for (let px = 0; px < PATCH; px++) {
       const u = ((px + 0.5) / PATCH - 0.5) * rect.w;
-      const value = Math.round(sampleBilinear(
+      const sample = Math.round(sampleBilinear(
         gray, width, height,
         rect.cx + u * rect.ux - v * rect.uy,
         rect.cy + u * rect.uy + v * rect.ux,
       ));
+      const value = invert ? 255 - sample : sample;
       patch[py * PATCH + px] = value;
       if (px >= lo && px < hi && py >= lo && py < hi) inner.push(value);
     }
@@ -540,9 +541,9 @@ function readColourSet(frame, opts) {
   }
   const bodies = Object.entries(masks).flatMap(([colour,mask]) =>
     findCandidates(mask,width,height,opts,limits).map(c => ({...c,colour})));
-  // Small patches of opposite ink (including a coloured gate) are not dice.
-  const largest = bodies.reduce((n,c) => Math.max(n,c.side),0);
-  const candidates = bodies.filter(c => c.side >= largest / 1.45);
+  // White cards can dwarf the dice. Use coloured bodies as the size reference.
+  const largest = bodies.filter(c => c.colour !== "white").reduce((n,c) => Math.max(n,c.side),0);
+  const candidates = bodies.filter(c => c.side >= largest / 1.45 && c.side <= largest * 1.45);
   const dice = [];
   const fail = status => ({status,dice,confidence:0,candidates:candidates.length});
   if (!candidates.length) return fail('no-dice');
@@ -557,7 +558,11 @@ function readColourSet(frame, opts) {
       const value = readSymbol(frame,rect);
       dice.push({...pos,value,pips:[],confidence:value ? 0.8 : 0});
     } else {
-      const read = readPips(masks[colour],width,height,rect);
+      let read = readPips(masks[colour],width,height,rect);
+      // If the yellow mask joins adjacent dots, isolate the red ink directly.
+      if (colour === "yellow" && !read.confidence) {
+        read = readPips(masks.red,width,height,rect,true);
+      }
       dice.push({...pos,value:read.confidence >= opts.minConfidence ? read.value : null,
         pips:read.pips,confidence:read.confidence,rawCount:read.value,reason:read.reason,
         view:{patch:read.patch,threshold:read.threshold,margin:read.margin,size:PATCH}});
