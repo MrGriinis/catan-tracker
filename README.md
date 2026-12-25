@@ -91,6 +91,10 @@ To use your own Firebase project, fill in `src/sync/firebaseConfig.js` and publi
 
 With **Show what the reader sees** turned on, the video shows an outline, pip dots and value for each die. Amber means the die was found but couldn't be read.
 
+## Checking a missed throw (0.2.1)
+
+Tap **Check dice** while the camera is running to retry a stationary throw. This uses the normal stability and duplicate checks. If no dice are found, an explicit check also shows the failed frame. Automatic detection stays quiet on empty trays. For a wrong but stable result, use **Edit** in roll history.
+
 ## How throws are detected
 
 `WAITING → MOVEMENT → SETTLING → CONFIRMED → WAITING`

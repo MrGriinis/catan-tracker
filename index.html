@@ -48,6 +48,7 @@
           <button class="btn" id="source-stop" hidden>Stop</button>
           <input type="file" id="video-file" accept="video/*" hidden>
         </div>
+        <button class="btn wide" id="check-dice" hidden>Check dice</button>
         <ol class="states" aria-label="Roll detector state">
           <li id="state-WAITING">Waiting</li>
           <li id="state-MOVEMENT">Movement</li>
@@ -85,7 +86,7 @@
         </details>
       </section>
 
-      <section class="alert" id="uncertain" hidden></section>
+      <section class="alert" role="alert" id="uncertain" hidden></section>
 
       <section class="card"><h2>Latest roll</h2><div id="latest"></div></section>
 

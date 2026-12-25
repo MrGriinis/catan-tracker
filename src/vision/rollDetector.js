@@ -13,7 +13,7 @@ export const DEFAULT_ROLL_OPTIONS = {
   stableFrames: 6, // matching readings needed to confirm, among the most recent frames
   spareFrames: 6, // how many extra recent frames may be unreadable without starting over
   maxDisagreeing: 1, // recent readings of a different value tolerated when confirming
-  settleTimeoutFrames: 45, // give up and ask a human after this many still frames
+  settleTimeoutFrames: 45, // give up and ask a human after this many frames
   warmupFrames: 15, // camera auto-exposure settling; also captures dice already on the table
   samePoseTolerance: 0.5, // in die sides
   steadyTolerance: 0.25, // in die sides
@@ -54,7 +54,24 @@ export function createRollDetector(options = {}) {
   let frame = 0;
   let moving = 0;
   let quiet = 0;
-  let settle = 0;
+  let elapsed = 0;
+  let emptyFrames = 0;
+  let appeared = 0;
+  let armed = false;
+  let explicit = false;
+  let warned = false;
+  let lastEvidence = -Infinity;
+  let failure;
+
+  function begin(requested = false) {
+    explicit = requested;
+    state = 'MOVEMENT';
+    elapsed = quiet = moving = appeared = 0;
+    recent = [];
+    armed = false;
+    lastEvidence = -Infinity;
+    if (requested) warned = false;
+  }
   let recent = [];
   // Where the dice were at the last accepted rest. Motion that leaves them in the same
   // place with the same faces was a hand or a shadow passing, not a throw.
@@ -92,9 +109,10 @@ export function createRollDetector(options = {}) {
     restKey = key;
     moving = 0;
     recent = [];
+    warned = false;
     if (unchanged) {
       state = 'WAITING';
-      return { state, event: { type: 'ignored', reason: 'dice did not move' } };
+      return { state, event: { type: 'ignored', reason: 'dice did not move', ...(explicit && { requested: true }) } };
     }
     state = 'CONFIRMED';
     return {
@@ -123,6 +141,39 @@ export function createRollDetector(options = {}) {
       return { state, event: null };
     }
 
+    const empty = ['no-dice', 'low-contrast'].includes(reading?.status);
+    emptyFrames = empty ? emptyFrames + 1 : 0;
+    if (emptyFrames >= 6) {
+      warned = false;
+      if (state === 'WAITING') armed = true;
+    }
+
+    // Count every frame in the attempt, even under continuous camera shake.
+    if (state === 'MOVEMENT' || state === 'SETTLING') {
+      if (reading && !empty) {
+        lastEvidence = frame;
+        failure = reading.status === 'ok' ? 'unstable' : reading.status;
+      }
+      remember(reading);
+      const agreeing = consensus(reading);
+      if (agreeing) return finishThrow(reading, agreeing, isMoving);
+      if (++elapsed >= cfg.settleTimeoutFrames) {
+        state = 'WAITING';
+        moving = 0;
+        recent = [];
+        const visible = frame - lastEvidence < 6;
+        if (!visible && emptyFrames >= 6) {
+          restPose = restKey = null;
+          armed = true;
+        }
+        if (explicit || (visible && !warned)) {
+          warned = true;
+          return { state, event: { type: 'uncertain', reason: visible ? failure : 'no-dice' } };
+        }
+        return { state, event: null };
+      }
+    }
+
     switch (state) {
       case 'CONFIRMED':
         state = 'WAITING';
@@ -130,58 +181,25 @@ export function createRollDetector(options = {}) {
         break;
       case 'WAITING':
         moving = isMoving ? moving + 1 : 0;
-        if (moving >= cfg.movementFrames) {
-          state = 'MOVEMENT';
-          quiet = 0;
-          settle = 0;
-          moving = 0;
-          recent = [];
-        }
+        // A short throw can fall between motion samples. Require a clear
+        // empty tray first so startup dice and single-frame noise stay quiet.
+        appeared = armed && reading && !empty ? appeared + 1 : 0;
+        if (moving >= cfg.movementFrames || appeared >= 3) begin();
         break;
-      case 'MOVEMENT': {
-        remember(reading);
-        const agreeing = consensus(reading);
-        if (agreeing) return finishThrow(reading, agreeing, isMoving);
+      case 'MOVEMENT':
         quiet = isMoving ? 0 : quiet + 1;
         if (quiet >= cfg.quietFrames) {
           state = 'SETTLING';
-          settle = 0;
           moving = 0;
         }
         break;
-      }
-      case 'SETTLING': {
-        remember(reading);
-        const agreeing = consensus(reading);
-        if (agreeing) return finishThrow(reading, agreeing, isMoving);
-        if (isMoving) {
-          // One noisy frame (a focus or exposure change) is not the dice moving again.
-          moving++;
-          if (moving >= cfg.movementFrames) {
-            state = 'MOVEMENT';
-            quiet = 0;
-          }
-          break;
-        }
-        moving = 0;
-        settle++;
-        if (settle >= cfg.settleTimeoutFrames) {
-          state = 'WAITING';
-          moving = 0;
-          recent = [];
-          restPose = null;
-          restKey = null;
-          // Empty table: someone picked the dice up. Nothing is wrong, so stay silent.
-          if (reading?.status === 'no-dice' || reading?.status === 'low-contrast') {
-            return { state, event: null };
-          }
-          return {
-            state,
-            event: { type: 'uncertain', reason: reading?.status ?? 'unreadable' },
-          };
+      case 'SETTLING':
+        moving = isMoving ? moving + 1 : 0;
+        if (moving >= cfg.movementFrames) {
+          state = 'MOVEMENT';
+          quiet = 0;
         }
         break;
-      }
       default:
         break;
     }
@@ -190,6 +208,10 @@ export function createRollDetector(options = {}) {
 
   return {
     update,
+    checkNow() {
+      frame = Math.max(frame, cfg.warmupFrames);
+      begin(true);
+    },
     get state() { return state; },
     configure(next) { Object.assign(cfg, next); },
     get options() { return { ...cfg }; },

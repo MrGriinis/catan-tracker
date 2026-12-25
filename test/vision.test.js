@@ -468,3 +468,30 @@ test('end to end: rendered frames through motion, dice reader and state machine'
   }
   assert.deepEqual(seen, truth);
 });
+
+test('camera shake cannot postpone a warning or cause an alert loop', () => {
+  const frames = Array.from({length: 160}, () => ({motion: 0.1, reading: {status: 'incomplete'}}));
+  const {events} = run(frames);
+  assert.deepEqual(events, [{type: 'uncertain', reason: 'incomplete'}]);
+});
+
+test('one missed frame at timeout does not hide an unstable reading', () => {
+  const {events} = run([...moving(2), ...still({status:'unreadable'},44), ...still({status:'no-dice'},1)]);
+  assert.equal(events[0].reason,'unreadable');
+});
+
+test('a roll entering an empty tray can bypass the motion threshold', () => {
+  const {events} = run([...still({status:'no-dice'},10), ...still(ok(3,5),60)]);
+  assert.equal(rolls(events).length,1);
+});
+
+test('explicit check reports empty trays and does not duplicate a confirmed throw', () => {
+  const detector = createRollDetector({warmupFrames:0});
+  const check = reading => {
+    detector.checkNow();
+    return still(reading,50).map(f => detector.update(f).event).filter(Boolean);
+  };
+  assert.equal(check({status:'no-dice'})[0].type,'uncertain');
+  assert.equal(check(ok(2,3))[0].type,'roll');
+  assert.equal(check(ok(2,3))[0].type,'ignored');
+});
