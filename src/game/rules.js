@@ -1,8 +1,8 @@
 // Pure game rules. Nothing here knows about cameras, storage or the DOM.
-import { RESOURCES, TERRAIN_RESOURCE, TOPOLOGY } from './board.js';
+import { RESOURCES, TERRAIN_RESOURCE, topology, EXTENDED, TOPOLOGY } from './board.js';
 
 export const SUPPLY = { settlement: 5, city: 4, road: 15 };
-const { vertices, edges, hexes } = TOPOLOGY;
+
 
 function count(state, player, kind) {
   let n = 0;
@@ -16,6 +16,7 @@ function isSetup(state, player) {
 
 /** Each validator returns null when legal, otherwise a human-readable reason. */
 export function checkSettlement(state, player, vertex) {
+  const { vertices, edges, hexes } = topology(state);
   if (!vertices[vertex]) return 'Unknown intersection';
   if (state.buildings.has(vertex)) return 'Intersection is occupied';
   if (vertices[vertex].neighbors.some((n) => state.buildings.has(n))) {
@@ -37,6 +38,7 @@ export function checkCity(state, player, vertex) {
 }
 
 export function checkRoad(state, player, edge) {
+  const { vertices, edges, hexes } = topology(state);
   const e = edges[edge];
   if (!e) return 'Unknown edge';
   if (state.roads.has(edge)) return 'Edge already has a road';
@@ -52,6 +54,8 @@ export function checkRoad(state, player, edge) {
 }
 
 export function checkRobber(state, hex) {
+  const { vertices, edges, hexes } = topology(state);
+  if (state.ck && !state.ck.attacks) return 'Robber inactive until the first attack';
   if (!hexes[hex]) return 'Unknown hex';
   if (hex === state.robberHex) return 'The robber must move to a different hex';
   return null;
@@ -62,7 +66,8 @@ export function checkRobber(state, hex) {
  * known once every card movement is tracked. Without it, the result is what players
  * are entitled to, and the shortage rule is not applied.
  */
-export function computeProduction({ board, buildings, robberHex, total, bankStock = null }) {
+export function computeProduction({ board, buildings, robberHex, total, bankStock = null, knights = false }) {
+  const { hexes } = board?.length === 30 ? EXTENDED : TOPOLOGY;
   const byPlayer = {};
   const blocked = {};
   const sources = [];
@@ -83,7 +88,10 @@ export function computeProduction({ board, buildings, robberHex, total, bankStoc
       const b = buildings.get(v);
       if (!b) continue;
       touched = true;
-      add(isBlocked ? blocked : byPlayer, b.player, resource, b.kind === 'city' ? 2 : 1);
+      const commodity = knights && b.kind === 'city' && { lumber:'paper', wool:'cloth', ore:'coin' }[resource];
+      const target = isBlocked ? blocked : byPlayer;
+      add(target, b.player, resource, b.kind === 'city' && !commodity ? 2 : 1);
+      if (commodity) add(target, b.player, commodity, 1);
     }
     sources.push({ hex: hexId, resource, blocked: isBlocked, touched });
   });
@@ -108,6 +116,7 @@ export function computeProduction({ board, buildings, robberHex, total, bankStoc
 
 /** Average cards per dice roll a player can expect from the current board and robber. */
 export function expectedPerRoll(state, player) {
+  const { vertices, edges, hexes } = topology(state);
   if (!state.board) return 0;
   let expected = 0;
   state.board.forEach((cfg, hexId) => {
@@ -123,6 +132,7 @@ export function expectedPerRoll(state, player) {
 
 /** Longest continuous road for one player. An opponent's building breaks the chain. */
 export function longestRoad(state, player) {
+  const { vertices, edges, hexes } = topology(state);
   const own = [...state.roads.entries()].filter(([, p]) => p === player).map(([e]) => e);
   const passable = (v) => {
     const b = state.buildings.get(v);

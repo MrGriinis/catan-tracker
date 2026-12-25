@@ -1,5 +1,6 @@
 // Pure HTML string views. They read state and emit markup, and main.js owns all behaviour.
-import { RESOURCES, TERRAINS, TOPOLOGY, checkBoard, toPixel } from '../game/board.js';
+import { overview, cityCard } from './knights.js';
+import { goods, TERRAINS, topology, checkBoard, toPixel } from '../game/board.js';
 import { checkCity, checkRoad, checkRobber, checkSettlement } from '../game/rules.js';
 import { playerSummaries } from '../game/engine.js';
 import {
@@ -8,11 +9,12 @@ import {
 import { dieFace, distributionChart, esc, lineChart, stackedBars } from './charts.js';
 
 const RESOURCE_COLOR = {
+  cloth:'var(--res-cloth)', coin:'var(--res-coin)', paper:'var(--res-paper)',
   ore: 'var(--res-ore)', brick: 'var(--res-brick)', wool: 'var(--res-wool)', grain: 'var(--res-grain)', lumber: 'var(--res-lumber)',
 };
 // Stack order is the validated colour-adjacency order, not the alphabetical one.
-const RESOURCE_STACK = ['ore', 'brick', 'wool', 'grain', 'lumber'];
-const COLORS = new Set(['red', 'blue', 'orange', 'white']);
+const BASE_STACK = ['ore', 'brick', 'wool', 'grain', 'lumber'];
+const COLORS = new Set(['red', 'blue', 'orange', 'white', 'green', 'brown']);
 const playerVar = (color) => `var(--player-${COLORS.has(color) ? color : 'white'})`;
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -68,7 +70,8 @@ export function diceTab(state, ui) {
     : 'No real camera rolls yet, so recognition accuracy is unmeasured.';
 
   return `
-  ${colourStats(state.rolls)}
+  ${overview(state)}
+  ${colourStats(state.rolls, state.ck)}
   <div class="tiles">
     <div class="tile"><div class="tile-label">Rolls</div><div class="tile-value">${stats.count}</div></div>
     <div class="tile"><div class="tile-label">Sevens</div><div class="tile-value">${stats.sevens}</div>
@@ -124,6 +127,7 @@ const TERRAIN_LABEL = {
 };
 
 export function boardSvg(state, ui) {
+  const TOPOLOGY = topology(state);
   const size = 58;
   const px = (x, y) => toPixel(x, y, size);
   const editing = ui.boardMode === 'layout';
@@ -164,7 +168,9 @@ export function boardSvg(state, ui) {
     const path = b.kind === 'city'
       ? 'M-11,9V-3L-4,-9L3,-3V0H11V9Z'
       : 'M-8,8V-2L0,-9L8,-2V8Z';
-    return `<path class="piece" style="fill:${pieceVar(b.player)}" transform="translate(${x},${y}) scale(${s})" d="${path}"><title>${esc(playerName(state, b.player))} ${b.kind}</title></path>`;
+    const label = state.ck && b.kind === 'city'
+      ? `<text x="${x}" y="${y-15}" text-anchor="middle" style="fill:var(--ink);stroke:var(--surface);stroke-width:3;paint-order:stroke;pointer-events:none">I${id}</text>` : '';
+    return `${label}<path class="piece" style="fill:${pieceVar(b.player)}" transform="translate(${x},${y}) scale(${s})" d="${path}"><title>${esc(playerName(state, b.player))} ${b.kind}</title></path>`;
   }).join('');
 
   let targets = '';
@@ -218,7 +224,7 @@ export function boardTab(state, ui) {
         <button class="btn primary" data-action="board-save" ${check.errors.length ? 'disabled' : ''}>Save layout</button>
         ${noBoard ? '' : '<button class="btn" data-action="board-cancel">Cancel</button>'}
       </div>
-      ${check.errors.length ? `<p class="small muted">${check.errors.length} of 19 hexes still incomplete.</p>` : '<p class="small ok">All hexes configured.</p>'}
+      ${check.errors.length ? `<p class="small muted">${check.errors.length} of ${ui.draft.length} hexes still incomplete.</p>` : '<p class="small ok">All hexes configured.</p>'}
       ${check.warnings.map((w) => `<p class="small warn">⚠ ${esc(w)}</p>`).join('')}`;
   } else {
     const lastRoll = state.rolls.at(-1);
@@ -255,18 +261,22 @@ export function playersTab(state) {
       cumulative[p.id].push(running[p.id]);
     }
   }
+  const RESOURCE_STACK = state.ck ? [...BASE_STACK,'paper','cloth','coin'] : BASE_STACK;
   const byRes = RESOURCE_STACK.map((r) => players.reduce((sum, p) => sum + p.produced[r], 0));
   const flags = (p) => [p.longestRoad ? 'Longest Road' : '', p.largestArmy ? 'Largest Army' : ''].filter(Boolean).join(', ');
 
   return `
+  ${overview(state)}
+  ${state.ck ? `<p class="small">Enter total active knight strength before rolling. Choose a metropolis site before upgrading. Use Undo for improvements. Select a city to lose before an attack.</p>
+    <div class="ck-grid">${players.map(p => `<section class="card"><strong>${dot(p.color)}${esc(p.name)} · ${p.visibleVP} VP</strong>${cityCard(state,p,true)}</section>`).join('')}</div>` : ''}
   <section class="card"><h3>Players</h3>
     <div class="table-wrap"><table>
-      <thead><tr><th>Player</th><th class="num">Visible VP</th><th class="num">Settlements</th><th class="num">Cities</th><th class="num">Roads</th><th class="num">Longest chain</th><th class="num">Knights</th><th>Awards</th><th class="num">Rolls</th><th class="num">Sevens</th><th class="num">Mean roll</th></tr></thead>
+      <thead><tr><th>Player</th><th class="num">Visible VP</th><th class="num">Settlements</th><th class="num">Cities</th><th class="num">Roads</th><th class="num">Longest chain</th><th class="num">${state.ck ? 'Strength':'Knights'}</th><th>Awards</th><th class="num">Rolls</th><th class="num">Sevens</th><th class="num">Mean roll</th></tr></thead>
       <tbody>${players.map((p, i) => `<tr><td class="nowrap">${dot(p.color)}<b>${esc(p.name)}</b></td><td class="num"><b>${p.visibleVP}</b></td><td class="num">${p.settlements}</td><td class="num">${p.cities}</td><td class="num">${p.roads}</td><td class="num">${p.roadLength}</td>
-        <td class="num nowrap">${p.knights} <button class="btn tiny" data-action="knight" data-id="${esc(p.id)}" aria-label="Record a knight played by ${esc(p.name)}">+1</button></td>
+        <td class="num nowrap">${p.knights} ${state.ck ? '' : `<button class="btn tiny" data-action="knight" data-id="${esc(p.id)}" aria-label="Record a knight played by ${esc(p.name)}">+1</button>`}</td>
         <td>${esc(flags(p)) || '<span class="muted">–</span>'}</td><td class="num">${rollStats[i].rolls}</td><td class="num">${rollStats[i].sevens}</td><td class="num">${rollStats[i].rolls ? rollStats[i].mean.toFixed(2) : '–'}</td></tr>`).join('')}</tbody>
     </table></div>
-    <p class="muted small">Visible VP counts buildings and awards only. Hidden victory-point cards are not included. Turns are inferred from seating order, one per roll.</p>
+    <p class="muted small">Visible VP counts buildings, awards and recorded points. Hidden victory-point cards are not included. Turns are inferred from seating order, one per roll.</p>
   </section>
   <section class="card"><h3>Resources produced from dice</h3>
     ${stackedBars(players.map((p) => ({
@@ -275,7 +285,7 @@ export function playersTab(state) {
   })), RESOURCE_STACK.map((r) => ({ name: r, color: RESOURCE_COLOR[r] })))}
     <div class="table-wrap"><table>
       <thead><tr><th>Player</th>${RESOURCE_STACK.map((r) => `<th class="num">${r}</th>`).join('')}<th class="num">Total</th><th class="num">Blocked by robber</th></tr></thead>
-      <tbody>${players.map((p) => `<tr><td class="nowrap">${dot(p.color)}${esc(p.name)}</td>${RESOURCE_STACK.map((r) => `<td class="num">${p.produced[r]}</td>`).join('')}<td class="num"><b>${p.totalProduced}</b></td><td class="num">${RESOURCES.reduce((sum, r) => sum + p.lostToRobber[r], 0)}</td></tr>`).join('')}
+      <tbody>${players.map((p) => `<tr><td class="nowrap">${dot(p.color)}${esc(p.name)}</td>${RESOURCE_STACK.map((r) => `<td class="num">${p.produced[r]}</td>`).join('')}<td class="num"><b>${p.totalProduced}</b></td><td class="num">${goods(state).reduce((sum, r) => sum + p.lostToRobber[r], 0)}</td></tr>`).join('')}
       <tr><td><b>All players</b></td>${byRes.map((n) => `<td class="num"><b>${n}</b></td>`).join('')}<td class="num"><b>${byRes.reduce((a, b) => a + b, 0)}</b></td><td></td></tr></tbody>
     </table></div>
     <div class="note"><b>These are not card holdings.</b> Trades, spending, steals and discards aren't tracked yet, so this app doesn't show inventories. Starting-placement resources are not counted, and the bank-shortage rule is not applied because the bank's stock is unknown. Totals are what the dice entitled each player to.</div>
@@ -300,6 +310,8 @@ const EVENT_TEXT = {
   CityBuilt: (e, s) => `${playerName(s, e.player)} built a city on I${e.vertex}`,
   RoadBuilt: (e, s) => `${playerName(s, e.player)} built a road on E${e.edge}`,
   RobberMoved: (e) => `Robber moved to H${e.hex}`,
+  CityUpdated: (e,s) => `${playerName(s,e.player)} · ${e.field} ${e.delta > 0 ? '+1':'−1'}`,
+  CitySelected: (e,s) => `${playerName(s,e.player)} · ${e.action} I${e.vertex}`,
   DevelopmentCardPlayed: (e, s) => `${playerName(s, e.player)} played a ${e.card}`,
   EventVoided: () => 'Undo: cancelled an earlier event',
 };
@@ -358,7 +370,7 @@ function editChoice(id, choices, selected) {
   return `<select id="edit-${id}" aria-label="${id}">${options}</select>`;
 }
 
-function colourStats(rolls) {
+function colourStats(rolls, ck) {
   const coloured = rolls.filter(r => r.firstColour);
   if (!coloured.length) return '';
   const rows = ['red','blue','yellow'].map(colour => {
@@ -373,5 +385,5 @@ function colourStats(rolls) {
   const summary = Object.entries(symbols).map(([key,label]) =>
     `${label} ${count(key)} (${pct(count(key)/events.length)})`).join(' · ');
   return `<h3>Rolls by colour</h3><table><thead><tr><th>Die</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead><tbody>${rows}</tbody></table>
-    ${events.length ? `<p>${summary}</p><label>Barbarian advance <progress max="7" value="${count('ship')%7}"></progress> ${count('ship')%7}/7</label>` : ''}`;
+    ${events.length ? `<p>${summary}</p><label ${ck ? "hidden":""}>Barbarian advance <progress max="7" value="${count('ship')%7}"></progress> ${count('ship')%7}/7</label>` : ''}`;
 }

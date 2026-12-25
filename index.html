@@ -123,8 +123,11 @@
     <form id="new-game-form">
       <h2>New game</h2>
       <label class="field">Name <input name="name" maxlength="40" required></label>
+      <label class="field">Game rules
+        <select name="variant"><option value="base">Base game</option><option value="knights">Cities &amp; Knights</option></select>
+      </label>
       <label class="field">Players
-        <select name="count"><option value="3">3</option><option value="4">4</option></select>
+        <select name="count"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
       </label>
       <p class="small muted">Enter players in seating order, starting with whoever rolls first. Turns are inferred from this order.</p>
       <div id="player-rows"></div>

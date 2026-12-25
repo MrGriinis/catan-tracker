@@ -25,12 +25,12 @@ function byRowThenColumn(a, b) {
   return a.y - b.y || a.x - b.x;
 }
 
-function buildTopology() {
-  const radius = 2;
+function buildTopology(extended = false) {
+  const radius = extended ? 3 : 2;
   const hexes = [];
   for (let r = -radius; r <= radius; r++) {
     for (let q = -radius; q <= radius; q++) {
-      if (Math.abs(q + r) <= radius) hexes.push({ q, r, x: 2 * q + r, y: 3 * r });
+      if (Math.abs(q + r) <= radius && (!extended || (q >= -2 && q + r >= -2))) hexes.push({ q, r, x: 2 * q + r, y: 3 * r });
     }
   }
   hexes.sort(byRowThenColumn);
@@ -85,14 +85,19 @@ function buildTopology() {
 }
 
 export const TOPOLOGY = buildTopology();
+export const EXTENDED = buildTopology(true);
+export const topology = state => state.players?.length > 4 ? EXTENDED : TOPOLOGY;
+export const goods = state => state.ck ? [...RESOURCES, 'paper', 'cloth', 'coin'] : RESOURCES;
+const largeCounts = { hills: 5, forest: 6, pasture: 6, fields: 6, mountains: 5, desert: 2 };
+const largeTokens = [...STANDARD_TOKENS, 2,3,4,5,6,8,9,10,11,12].sort((a,b) => a-b);
 
 /** Lattice to pixel conversion for a hex of the given circumradius. */
 export function toPixel(x, y, size) {
   return [(x * Math.sqrt(3) * size) / 2, (y * size) / 2];
 }
 
-export function emptyBoard() {
-  return TOPOLOGY.hexes.map(() => ({ terrain: null, number: null }));
+export function emptyBoard(state = {}) {
+  return topology(state).hexes.map(() => ({ terrain: null, number: null }));
 }
 
 function shuffle(items, rng) {
@@ -105,19 +110,21 @@ function shuffle(items, rng) {
 }
 
 /** A random legal layout. It exists for trying the app without a physical board to copy. */
-export function randomBoard(rng = Math.random) {
+export function randomBoard(rng = Math.random, state = {}) {
+  const shape = topology(state);
+  const large = shape === EXTENDED;
   const terrains = shuffle(
-    Object.entries(STANDARD_TERRAIN_COUNTS).flatMap(([t, n]) => Array(n).fill(t)),
+    Object.entries(large ? largeCounts : STANDARD_TERRAIN_COUNTS).flatMap(([t, n]) => Array(n).fill(t)),
     rng,
   );
   for (let attempt = 0; ; attempt++) {
-    const tokens = shuffle(STANDARD_TOKENS, rng);
+    const tokens = shuffle(large ? largeTokens : STANDARD_TOKENS, rng);
     const board = terrains.map((terrain) => ({
       terrain,
       number: terrain === 'desert' ? null : tokens.pop(),
     }));
     const hot = (b) => b.number === 6 || b.number === 8;
-    const clash = TOPOLOGY.hexes.some(
+    const clash = shape.hexes.some(
       (h) => hot(board[h.id]) && h.neighbors.some((n) => hot(board[n])),
     );
     if (!clash || attempt > 5000) return board;
@@ -129,6 +136,8 @@ export function randomBoard(rng = Math.random) {
  * differs from the standard set, which may be a deliberate house variant.
  */
 export function checkBoard(board) {
+  const large = board.length === 30;
+  const shape = large ? EXTENDED : TOPOLOGY;
   const errors = [];
   const warnings = [];
   board.forEach((h, i) => {
@@ -136,14 +145,14 @@ export function checkBoard(board) {
     else if (h.terrain !== 'desert' && h.number == null) errors.push(`H${i} (${h.terrain}) has no number`);
     else if (h.terrain === 'desert' && h.number != null) errors.push(`H${i} is desert but has a number`);
   });
-  for (const [terrain, expected] of Object.entries(STANDARD_TERRAIN_COUNTS)) {
+  for (const [terrain, expected] of Object.entries(large ? largeCounts : STANDARD_TERRAIN_COUNTS)) {
     const n = board.filter((h) => h.terrain === terrain).length;
     if (n !== expected) warnings.push(`${n} ${terrain} (standard set has ${expected})`);
   }
   const tokens = board.map((h) => h.number).filter((n) => n != null).sort((a, b) => a - b);
-  if (tokens.join() !== STANDARD_TOKENS.join()) warnings.push('Number tokens differ from the standard set');
+  if (tokens.join() !== (large ? largeTokens : STANDARD_TOKENS).join()) warnings.push('Number tokens differ from the standard set');
   const hot = (h) => h.number === 6 || h.number === 8;
-  const adjacent = TOPOLOGY.hexes.some(
+  const adjacent = shape.hexes.some(
     (h) => hot(board[h.id]) && h.neighbors.some((n) => hot(board[n])),
   );
   if (adjacent) warnings.push('A 6 or 8 sits next to another 6 or 8');

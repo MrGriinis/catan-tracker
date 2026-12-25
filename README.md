@@ -2,7 +2,17 @@
 
 A local browser app that watches dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
 
-## Dice sets in 0.2.0
+## Six players and Cities & Knights (0.3.0)
+
+Choose the rules and 3–6 players under New game. Five and six seats use a 30-hex board. Enter players clockwise, starting with the first roller. The dashboard identifies the paired player three seats ahead. Only the roller records dice. Existing saves retain base rules.
+
+For Cities & Knights, match the board and place each starting settlement and city (place a settlement and upgrade it). On Players, enter total active knight strength, improvements, walls and revealed card points. Choose the next metropolis and first pillage location using the intersection IDs on the board. The first available city is the default.
+
+The first numerical die (red or blue substitute) determines progress draws. The seventh ship resolves the attack before production, resets active strength and enables the robber. Tied defenders choose their cards at the table. The dashboard shows commodity production and a 13-point target. Corrections and undo replay these events.
+
+This is a physical game companion. Track individual knight movement and promotions, card hands, progress card effects, trades, purchases and special abilities at the table. Enter any resulting changes manually. The simulator still supplies only two dice.
+
+## Dice sets
 
 Choose **Dice set** above the camera controls. This preference stays in the browser. The simulator always uses two white dice.
 
@@ -12,7 +22,7 @@ Choose **Dice set** above the camera controls. This preference stays in the brow
 
 Use a neutral matte surface, overhead lighting and a tight dice area. The event reader uses ink colour and coverage, so unrelated markings or visible side faces can cause errors. One real ship photo and synthetic examples have been checked. Validate live throws before relying on the results.
 
-Choose the event when entering a roll manually. Edit a recorded event in roll history. The Dice tab counts faces by colour, shows event frequencies and resets barbarian progress every seven ships. Board production still uses base-game rules.
+Choose the event when entering a roll manually. Edit a recorded event in roll history. The Dice tab counts faces by colour, shows event frequencies and resets barbarian progress every seven ships. Select the expansion rules at game creation to change production.
 
 ## Run it
 
@@ -121,7 +131,7 @@ src/vision/   Pixels to throws. No game knowledge.
   simCamera.js    Fake camera using the same video path
 
 src/game/     Events to state. No camera knowledge.
-  board.js    19 hexes, 54 intersections, 72 edges with stable ids
+  board.js    19 or 30 hexes with stable ids
   rules.js    Placement rules, production, longest road, awards
   engine.js   replay(events) builds the entire game state
   stats.js    Dice statistics and CSV export
@@ -159,7 +169,7 @@ If the results are poor, use **Tuning**: raise the movement threshold if vibrati
 - **Bank shortages.** The rule is implemented and tested, but it isn't applied because the bank's stock is unknown. Totals show what the dice entitled players to.
 - **Starting resources** from the second settlement are not counted.
 - **Hidden victory-point cards** are excluded from Visible VP.
-- **Harbours, expansions and 5–6 player games.**
+- **Harbours and other expansions.**
 
 Inferred turns assume one roll per turn in seating order. Add a missed throw straight away: rolls are kept in the order they were recorded, so any rolls made before you add it are credited to the wrong player.
 
