@@ -386,6 +386,17 @@ async function refreshCameraList() {
 }
 
 async function startSelectedSource() {
+  const button = $('#source-start');
+  if (button.disabled || pipeline.running()) return;
+  button.disabled = true;
+  try {
+    await openSelectedSource();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function openSelectedSource() {
   const choice = $('#source').value;
   stopSource();
   if (choice === 'file') {
@@ -409,7 +420,7 @@ async function startSelectedSource() {
   }
   try {
     const deviceId = choice.startsWith('cam:') ? choice.slice(4) : undefined;
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
         width: { ideal: 1280 },
@@ -418,7 +429,14 @@ async function startSelectedSource() {
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
       },
     });
-    await video.play();
+    video.srcObject = stream;
+    try {
+      await video.play();
+    } catch (error) {
+      // Chrome can interrupt playback while loading a newly attached stream.
+      if (error.name !== 'AbortError' || video.srcObject !== stream || !stream.active) throw error;
+      await video.play();
+    }
     beginSource('camera');
     refreshCameraList();
   } catch (error) {
