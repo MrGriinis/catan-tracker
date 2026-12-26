@@ -1,4 +1,4 @@
-import { buildError } from '../game/builds.js';
+import { buildError, changesBetween, suggestBuilds, locationKey as key } from '../game/builds.js';
 import { detectBuilds, refine } from '../vision/builds.js';
 import { esc } from './charts.js';
 
@@ -10,17 +10,29 @@ const palette = {
   orange: '#f99500',
   brown: '#67391f',
 };
-export function buildReview(root, source, frame, shape, points, players, knights, existing, finish, back) {
+export function buildReview(
+  root,
+  source,
+  frame,
+  shape,
+  points,
+  players,
+  knights,
+  existing,
+  finish,
+  back,
+  current = null,
+) {
   const project = refine(frame, shape, points);
   const detected = detectBuilds(frame, shape, project, players, knights);
   const pieces = new Map();
-  const key = (p) => (p.kind === 'road' ? 'E' : 'I') + p.id;
+  const suggestions = current ? suggestBuilds(current, detected) : detected;
   const vertices = shape.vertices.map((v) => project(v.x, v.y));
   const edges = shape.edges.map((e) => project(e.x, e.y));
   let road = false,
     selected = null;
   root.innerHTML = `
-    <p class="small">Check suggested pieces. S = settlement · C = city${knights ? ' · K = knight. Set strength and helmet manually. Knights start inactive at strength 1.' : ''}</p>
+    <p class="small">Check suggested pieces. S = settlement · C = city${knights ? ' · K = knight. Set strength and helmet manually. New knights start inactive at strength 1.' : ''}</p>
     <div class="row"><button id="sites">Intersections</button><button id="links">Roads</button>
     <label><input id="marks" type="checkbox" checked> Overlay</label></div>
     <canvas id="build-map" aria-label="Tap a site or road midpoint to edit"></canvas>
@@ -33,6 +45,7 @@ export function buildReview(root, source, frame, shape, points, players, knights
       <label><input type="checkbox" id="helmet"> Active</label></div></div>
     </div>
     <div class="row"><button class="btn" id="prev-site">Previous</button><span id="site-help" class="small">Tap a piece or empty dot</span><button class="btn" id="next-site">Next</button></div>
+    <div id="build-changes"></div>
     <div id="build-counts" class="small"></div>
     <p class="small">Only selected player colours are matched. ${existing ? 'Applying pieces replaces current builds and active strength when you save the layout. Use tiles only to preserve them.' : ''}</p>
     <div class="row"><button class="btn" id="restore-pieces">Reset guesses</button><button class="btn" id="clear-pieces">Clear all</button><button class="btn" id="back-tiles">Edit tiles</button></div>
@@ -121,7 +134,45 @@ export function buildReview(root, source, frame, shape, points, players, knights
       .join('   /   ');
     const error = buildError(all, players, knights);
     el('#build-error').textContent = error ?? '';
-    el('#use-pieces').disabled = Boolean(error);
+    const changes = current ? changesBetween(current, all) : [];
+    el('#use-pieces').disabled = Boolean(error) || (current && !changes.length);
+    if (current) renderChanges(changes);
+  }
+  function renderChanges(changes) {
+    const list = el('#build-changes');
+    list.textContent = changes.length
+      ? 'Proposed changes · ' + changes.length
+      : 'No changes. Tap the map to edit.';
+    el('#use-pieces').textContent = 'Apply changes (' + changes.length + ')';
+    function describe(p) {
+      if (!p) return 'Empty';
+      const name = players.find((player) => player.id === p.player)?.name;
+      const status = p.kind === 'knight' ? ' ' + p.strength + (p.active ? ' active' : ' inactive') : '';
+      return name + ' ' + p.kind + status;
+    }
+    for (const { before, after } of changes) {
+      const site = before ?? after;
+      const row = document.createElement('div');
+      row.className = 'row';
+      const edit = document.createElement('button');
+      edit.className = 'btn';
+      edit.textContent = key(site) + ' · ' + describe(before) + ' → ' + describe(after);
+      edit.onclick = () => {
+        mode(site.kind === 'road');
+        select(site.id);
+        el('#build-edit').scrollIntoView({ block: 'center' });
+      };
+      const revert = document.createElement('button');
+      revert.className = 'btn';
+      revert.textContent = 'Revert';
+      revert.onclick = () => {
+        if (before) pieces.set(key(site), before);
+        else pieces.delete(key(site));
+        select(selected);
+      };
+      row.append(edit, revert);
+      list.append(row);
+    }
   }
   function select(index) {
     selected = index;
@@ -189,12 +240,29 @@ export function buildReview(root, source, frame, shape, points, players, knights
   };
   el('#restore-pieces').onclick = () => {
     pieces.clear();
-    for (const piece of detected) pieces.set(key(piece), piece);
+    for (const piece of suggestions) pieces.set(key(piece), piece);
     select(null);
   };
   el('#back-tiles').onclick = back;
   el('#skip-pieces').onclick = () => finish();
-  el('#use-pieces').onclick = () => finish([...pieces.values()]);
+  if (current) {
+    el('#skip-pieces').hidden = true;
+    el('#back-tiles').textContent = 'Realign';
+    el('#clear-pieces').textContent = 'Discard all changes';
+    el('#clear-pieces').onclick = () => {
+      pieces.clear();
+      for (const piece of current) pieces.set(key(piece), piece);
+      select(null);
+    };
+    el('#sites').parentElement.insertAdjacentHTML(
+      'beforebegin',
+      '<p class="small">Saved builds stay in place. Check additions and city upgrades below. Tap the map to correct other changes, including knight moves and removals. Realigning resets edits.</p>',
+    );
+  }
+  el('#use-pieces').onclick = () => {
+    const all = [...pieces.values()];
+    finish(current ? changesBetween(current, all) : all);
+  };
   mode(false);
   el('#restore-pieces').click();
 }

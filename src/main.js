@@ -1,3 +1,4 @@
+import { currentBuilds, applyChanges } from './game/builds.js';
 import { importPhoto } from './ui/boardPhoto.js';
 // App wiring: owns the current game, applies events, re-renders, and handles input.
 // All game logic lives in src/game and all recognition in src/vision.
@@ -771,6 +772,18 @@ $('#new-photo').addEventListener('change', e => {
   $('#new-game-form .primary').textContent = e.target.files.length ? 'Review photo' : 'Start game';
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'update-photo' && e.target.files.length && state.board) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    const originalGame = gameId;
+    importPhoto(file, state.players, changes => {
+      if (gameId !== originalGame) return 'Game changed. Reopen the photo.';
+      const error = applyChanges(structuredClone(state), changes);
+      if (error) return error;
+      dispatch(makeEvent('BuildsUpdated', { changes }, { origin: 'inference', verified: true }));
+    }, { knights: Boolean(state.ck), current: currentBuilds(state), layout: state.board });
+    return;
+  }
   if (e.target.id !== 'layout-photo' || !e.target.files.length) return;
   const file = e.target.files[0];
   e.target.value = '';

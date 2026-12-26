@@ -257,6 +257,7 @@ export function boardTab(state, ui) {
     }[ui.boardMode];
     side = `
       <h3>Record a change</h3>
+      <label class="photo-pick">Update from photo<input type="file" id="update-photo" accept="image/*"><small>Compare builds with the saved board. Review changes before applying.</small></label>
       ${ui.boardMode !== 'robber' ? `<div class="chips">${state.players.map((p) => `<button class="chip ${ui.selectedPlayer === p.id ? 'on' : ''}" data-action="select-player" data-id="${esc(p.id)}">${dot(p.color)}${esc(p.name)}</button>`).join('')}</div>` : ''}
       <p class="muted small">${hint}</p>
       <p class="small">Robber on <b>${state.robberHex == null ? 'no hex' : `H${state.robberHex}`}</b>${state.needsRobberMove ? ' · <span class="warn">⚠ waiting for a move after the 7</span>' : ''}</p>
@@ -324,6 +325,7 @@ export function playersTab(state) {
 
 const EVENT_TEXT = {
   GameStarted: (e) => `Game "${e.name}" started with ${e.players.length} players`,
+  BuildsUpdated: e => `Photo update · ${e.changes.length} build change(s)`,
   BoardConfigured: e => e.pieces ? `Board saved with ${e.pieces.length} pieces` : 'Board layout saved',
   DiceRolled: (e) => `Dice rolled: ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,
   RollCorrected: (e) => `Roll corrected to ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,

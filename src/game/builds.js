@@ -62,3 +62,80 @@ export function loadBuilds(state, pieces) {
   state.roads = roads;
   state.units = units;
 }
+
+export const locationKey = (p) => (p.kind === 'road' ? 'E' : 'I') + p.id;
+
+export function currentBuilds(state) {
+  return [
+    ...Array.from(state.roads, ([id, player]) => ({ id, player, kind: 'road' })),
+    ...Array.from(state.buildings, ([id, b]) => ({ id, ...b })),
+    ...Array.from(state.units, ([id, k]) => ({ id, kind: 'knight', ...k })),
+  ];
+}
+
+const indexPieces = (list) => new Map(list.map((p) => [locationKey(p), p]));
+const same = (a, b) =>
+  a === b ||
+  (a &&
+    b &&
+    a.kind === b.kind &&
+    a.player === b.player &&
+    (a.kind !== 'knight' || (a.active === b.active && a.strength === b.strength)));
+
+// Missing detections, colour conflicts and apparent downgrades never erase saved pieces.
+export function suggestBuilds(current, detected) {
+  const sites = indexPieces(current);
+  for (const p of detected) {
+    const old = sites.get(locationKey(p));
+    if (!old || (old.player === p.player && old.kind === 'settlement' && p.kind === 'city')) {
+      sites.set(locationKey(p), p);
+    }
+  }
+  return [...sites.values()];
+}
+
+export function changesBetween(current, next) {
+  const a = indexPieces(current),
+    b = indexPieces(next);
+  return [...new Set([...a.keys(), ...b.keys()])]
+    .filter((k) => !same(a.get(k), b.get(k)))
+    .map((k) => ({ before: a.get(k) ?? null, after: b.get(k) ?? null }));
+}
+
+export function validChanges(changes, players, knights) {
+  if (!Array.isArray(changes) || !changes.length || changes.length > 189) return false;
+  const seen = new Set();
+  return changes.every((c) => {
+    if (!c || (c.before === null && c.after === null)) return false;
+    for (const p of [c.before, c.after]) {
+      if (p !== null && buildError([p], players, knights)) return false;
+    }
+    const key = locationKey(c.before ?? c.after);
+    if (seen.has(key) || (c.after && locationKey(c.after) !== key)) return false;
+    seen.add(key);
+    return !same(c.before, c.after);
+  });
+}
+
+export function applyChanges(state, changes) {
+  if (!state.board || !validChanges(changes, state.players, Boolean(state.ck))) return 'Invalid photo update';
+  const sites = indexPieces(currentBuilds(state));
+  const totals = new Map();
+  if (state.ck) for (const [id, t] of state.ck.tracks) totals.set(id, t.active);
+  for (const { before, after } of changes) {
+    const key = locationKey(before ?? after);
+    if (!same(sites.get(key) ?? null, before)) return 'Board changed at ' + key;
+    if (after) sites.set(key, after);
+    else sites.delete(key);
+    for (const p of [before, after]) {
+      if (p?.kind === 'knight' && p.active) {
+        totals.set(p.player, totals.get(p.player) + (p === before ? -1 : 1) * p.strength);
+      }
+    }
+  }
+  if ([...totals.values()].some((n) => n > 12 || n < 0)) return 'Check active strength in Players';
+  const error = loadBuilds(state, [...sites.values()]);
+  if (error) return error;
+  // Keep manually recorded strength from knights without board positions.
+  for (const [id, n] of totals) state.ck.tracks.get(id).active = n;
+}

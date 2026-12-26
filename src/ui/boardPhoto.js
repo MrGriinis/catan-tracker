@@ -27,7 +27,7 @@ function supply(rows) {
   return [missing.length && 'Missing '+missing.join(', '), extra.length && 'Extra '+extra.join(', ')].filter(Boolean).join(' · ');
 }
 
-export function importPhoto(file, players, accept, {knights=false,existing=false} = {}) {
+export function importPhoto(file, players, accept, {knights=false,existing=false,current=null,layout=null} = {}) {
   const shape = topology({players});
   const modal = document.createElement('dialog');
   modal.id = 'scan';
@@ -49,6 +49,15 @@ export function importPhoto(file, players, accept, {knights=false,existing=false
       </div></div>
     </section>
     <section id="pieces" hidden></section><p id="scan-message" class="small" role="alert">Opening photo…</p>`;
+  if (current) {
+    const note = document.createElement('p');
+    note.className = 'small';
+    const corners = [0,2,layout.length-1,layout.length-3].map(i =>
+      [layout[i].terrain, layout[i].number].filter(Boolean).join(' ') || 'unknown');
+    note.textContent = 'Match the saved orientation. Tap in order · ' + corners.join(' → ');
+    modal.querySelector('#align').prepend(note);
+    modal.querySelector('#read-board').textContent = 'Compare builds';
+  }
   document.body.append(modal);
   const el = selector => modal.querySelector(selector);
   const canvas = el('canvas'), ctx = canvas.getContext('2d');
@@ -164,10 +173,29 @@ export function importPhoto(file, players, accept, {knights=false,existing=false
   }
   el('#read-board').onclick=async()=>{
     el('#read-board').disabled=true;
-    el('#scan-message').textContent='Reading tiles…';
+    el('#scan-message').textContent=current ? 'Comparing builds…' : 'Reading tiles…';
     await new Promise(resolve=>setTimeout(resolve,30));
     if(!modal.open) return;
     try {
+      if (current) {
+        const frame = photo.getImageData(0,0,source.width,source.height,{colorSpace:'display-p3'});
+        const showAlign = () => {
+          el('#pieces').hidden = true;
+          el('#align').hidden = false;
+          modal.scrollTop = 0;
+        };
+        const apply = changes => {
+          const error = accept(changes);
+          if (error) el('#build-error').textContent = error;
+          else modal.close();
+        };
+        buildReview(el('#pieces'),source,frame,shape,points,players,knights,false,apply,showAlign,current);
+        el('#align').hidden = true;
+        el('#pieces').hidden = false;
+        el('#scan-message').textContent = '';
+        modal.scrollTop = 0;
+        return;
+      }
       const frame=photo.getImageData(0,0,source.width,source.height,{colorSpace:'srgb'});
       rows=scanBoard(frame,shape,points,templates(document.createElement('canvas')));
       review(projection(shape,points));
