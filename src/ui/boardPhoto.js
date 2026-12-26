@@ -1,3 +1,4 @@
+import { buildReview } from './buildReview.js';
 import { topology, checkBoard, TERRAINS, STANDARD_TOKENS } from '../game/board.js';
 import { projection, scanBoard, templates } from '../vision/boardPhoto.js';
 
@@ -26,7 +27,7 @@ function supply(rows) {
   return [missing.length && 'Missing '+missing.join(', '), extra.length && 'Extra '+extra.join(', ')].filter(Boolean).join(' · ');
 }
 
-export function importPhoto(file, players, accept) {
+export function importPhoto(file, players, accept, {knights=false,existing=false} = {}) {
   const shape = topology({players});
   const modal = document.createElement('dialog');
   modal.id = 'scan';
@@ -43,15 +44,16 @@ export function importPhoto(file, players, accept) {
       <div id="tile-list"></div>
       <div class="scan-actions"><p class="small" role="status"></p><div class="row">
         <button class="btn" id="realign">Realign</button>
-        <button class="btn primary" id="accept-board">Use board</button>
+        <button class="btn" id="tiles-only">Tiles only</button>
+        <button class="btn primary" id="accept-board">Review builds</button>
       </div></div>
     </section>
-    <p id="scan-message" class="small" role="alert">Opening photo…</p>`;
+    <section id="pieces" hidden></section><p id="scan-message" class="small" role="alert">Opening photo…</p>`;
   document.body.append(modal);
   const el = selector => modal.querySelector(selector);
   const canvas = el('canvas'), ctx = canvas.getContext('2d');
   const source = document.createElement('canvas');
-  const photo = source.getContext('2d');
+  const photo = source.getContext('2d',{colorSpace:'display-p3'});
   const points = [];
   let rows = [];
   const url = URL.createObjectURL(file);
@@ -122,7 +124,7 @@ export function importPhoto(file, players, accept) {
   const board = () => rows.map(({terrain,number})=>({terrain,number}));
   function update() {
     const {errors,warnings}=checkBoard(board());
-    el('#accept-board').disabled=errors.length>0;
+    el('#tiles-only').disabled=el('#accept-board').disabled=errors.length>0;
     el('[role=status]').textContent=[errors.length ? errors.length+' tiles need numbers':'Ready for review',
       supply(rows),...warnings.filter(w=>!w.startsWith('Number tokens'))].filter(Boolean).join(' · ');
   }
@@ -166,16 +168,40 @@ export function importPhoto(file, players, accept) {
     await new Promise(resolve=>setTimeout(resolve,30));
     if(!modal.open) return;
     try {
-      const frame=photo.getImageData(0,0,source.width,source.height);
+      const frame=photo.getImageData(0,0,source.width,source.height,{colorSpace:'srgb'});
       rows=scanBoard(frame,shape,points,templates(document.createElement('canvas')));
       review(projection(shape,points));
       el('#scan-message').textContent='';
     } catch(error) { el('#scan-message').textContent=error.message; }
     finally { el('#read-board').disabled=false; }
   };
-  el('#accept-board').onclick=()=>{
-    if(!rows.length || checkBoard(board()).errors.length) return;
+  function finish(pieces) {
+    if (!rows.length || checkBoard(board()).errors.length) return;
     modal.close();
-    accept(board());
+    accept(board(),pieces);
+  }
+  el('#tiles-only').onclick=()=>finish();
+  el('#accept-board').onclick=async()=>{
+    el('#accept-board').disabled=true;
+    el('#accept-board').textContent='Finding pieces…';
+    await new Promise(resolve=>setTimeout(resolve,30));
+    if(!modal.open)return;
+    const back=()=>{
+      el('#pieces').hidden=true;
+      el('#review').hidden=false;
+      modal.scrollTop=0;
+    };
+    try {
+      const frame=photo.getImageData(0,0,source.width,source.height,{colorSpace:'display-p3'});
+      buildReview(el('#pieces'),source,frame,shape,points,players,knights,existing,finish,back);
+      el('#review').hidden=true;
+      el('#pieces').hidden=false;
+      modal.scrollTop=0;
+    } catch (error) {
+      el('#scan-message').textContent=error.message;
+    } finally {
+      el('#accept-board').textContent='Review builds';
+      el('#accept-board').disabled=false;
+    }
   };
 }

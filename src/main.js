@@ -190,6 +190,7 @@ function openGame(id) {
   ui.uncertain = null;
   ui.selectedPlayer = currentTurnPlayer();
   ui.boardMode = state.board ? 'settlement' : 'layout';
+  ui.pendingPieces = undefined;
   ui.draft = state.board ? structuredClone(state.board) : emptyBoard(state);
   render();
   publishLive();
@@ -581,14 +582,16 @@ const actions = {
   },
   'board-mode': ({ mode }) => {
     if (ui.boardMode === 'layout' && mode !== 'layout' && !state.board) return;
-    if (mode === 'layout') ui.draft = state.board ? structuredClone(state.board) : ui.draft;
+    if (mode !== ui.boardMode) ui.pendingPieces = undefined;
+    if (mode === 'layout' && ui.boardMode !== 'layout') ui.draft = state.board ? structuredClone(state.board) : ui.draft;
     ui.boardMode = mode;
     render();
   },
   brush: ({ brush }) => { ui.brush = brush; render(); },
-  'board-random': () => { ui.draft = randomBoard(Math.random, state); render(); },
-  'board-clear': () => { ui.draft = emptyBoard(state); render(); },
+  'board-random': () => { ui.pendingPieces = undefined; ui.draft = randomBoard(Math.random, state); render(); },
+  'board-clear': () => { ui.pendingPieces = undefined; ui.draft = emptyBoard(state); render(); },
   'board-cancel': () => {
+    ui.pendingPieces = undefined;
     ui.draft = structuredClone(state.board);
     ui.boardMode = 'settlement';
     render();
@@ -598,6 +601,7 @@ const actions = {
     ui.boardMode = 'settlement';
     dispatch(makeEvent('BoardConfigured', {
       hexes: structuredClone(ui.draft),
+      ...(ui.pendingPieces && {pieces:ui.pendingPieces}),
       resetRobber: state.rolls.length === 0,
     }, { origin: 'manual', verified: true }));
   },
@@ -730,6 +734,13 @@ function playerRow(i) {
     <select name="color${i}" aria-label="Player ${i + 1} colour">${PLAYER_COLORS.map((c) => `<option ${c === color ? 'selected' : ''}>${c}</option>`).join('')}</select>
   </div>`;
 }
+$('#player-rows').addEventListener('change', ({target}) => {
+  if (!target.matches('select')) return;
+  const name = target.parentElement.querySelector('input');
+  if (name.value === name.defaultValue) {
+    name.value = name.defaultValue = target.value[0].toUpperCase() + target.value.slice(1);
+  }
+});
 function openNewGameDialog() {
   const form = $('#new-game-form');
   form.reset();
@@ -763,11 +774,12 @@ document.addEventListener('change', e => {
   if (e.target.id !== 'layout-photo' || !e.target.files.length) return;
   const file = e.target.files[0];
   e.target.value = '';
-  importPhoto(file,state.players,hexes => {
+  importPhoto(file,state.players,(hexes,pieces) => {
+    ui.pendingPieces = pieces;
     ui.draft = hexes;
     render();
     toast('Photo loaded. Check the board and choose Save layout.');
-  });
+  }, {knights:Boolean(state.ck),existing:true});
 });
 $('#new-game-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -782,13 +794,13 @@ $('#new-game-form').addEventListener('submit', (e) => {
     toast('Each player needs a different colour.');
     return;
   }
-  function start(hexes) {
+  function start(hexes,pieces) {
     const id = `g${Date.now().toString(36)}`;
     const name = form.elements.name.value.trim() || 'Game';
     store.createGame(id, name);
     store.append(id, makeEvent('GameStarted', { gameId: id, name, players, variant: form.elements.variant.value }, { origin: 'manual', verified: true }));
     if (hexes) {
-      store.append(id, makeEvent('BoardConfigured', { hexes, resetRobber:true }, { origin:'inference', verified:true }));
+      store.append(id, makeEvent('BoardConfigured', { hexes, resetRobber:true, ...(pieces && {pieces}) }, { origin:'inference', verified:true }));
       ui.tab = 'board';
     }
     $('#new-game-dialog').close();
@@ -796,7 +808,7 @@ $('#new-game-form').addEventListener('submit', (e) => {
     openGame(id);
   }
   const file = $('#new-photo').files[0];
-  if (file) importPhoto(file,players,start);
+  if (file) importPhoto(file,players,start,{knights:form.elements.variant.value==='knights'});
   else start();
 });
 $('#frame-close').addEventListener('click', () => $('#frame-dialog').close());

@@ -173,6 +173,15 @@ export function boardSvg(state, ui) {
     return `${label}<path class="piece" style="fill:${pieceVar(b.player)}" transform="translate(${x},${y}) scale(${s})" d="${path}"><title>${esc(playerName(state, b.player))} ${b.kind}</title></path>`;
   }).join('');
 
+  const knights = [...state.units.entries()].map(([id,unit]) => {
+    const v = TOPOLOGY.vertices[id];
+    const [x,y] = px(v.x,v.y);
+    return `<g transform="translate(${x},${y})" pointer-events="none">
+      <title>${esc(playerName(state,unit.player))} knight · strength ${unit.strength} · ${unit.active ? 'active':'inactive'}</title>
+      <circle r="13" fill="${pieceVar(unit.player)}" stroke="${unit.active ? '#ffc400':'#333'}" stroke-width="${unit.active ? 4:1}"/>
+      <text text-anchor="middle" y="5" style="fill:white;stroke:black;stroke-width:2;paint-order:stroke;font-weight:bold">K${unit.strength}</text>
+    </g>`;
+  }).join('');
   let targets = '';
   if (ui.boardMode === 'settlement' || ui.boardMode === 'city') {
     const check = ui.boardMode === 'city' ? checkCity : checkSettlement;
@@ -199,7 +208,17 @@ export function boardSvg(state, ui) {
   const allY = TOPOLOGY.vertices.map((v) => px(v.x, v.y)[1]);
   const pad = 22;
   const box = [Math.min(...allX) - pad, Math.min(...allY) - pad, Math.max(...allX) - Math.min(...allX) + pad * 2, Math.max(...allY) - Math.min(...allY) + pad * 2];
-  return `<svg class="board" viewBox="${box.join(' ')}" aria-label="Game board">${hexes}${roads}${buildings}${targets}${robber}</svg>`;
+  return `<svg class="board" viewBox="${box.join(' ')}" aria-label="Game board">${hexes}${roads}${buildings}${knights}${targets}${robber}</svg>`;
+}
+
+function previewState(state,ui) {
+  if(ui.boardMode!=='layout'||!ui.pendingPieces)return state;
+  const draft={...state,buildings:new Map(),roads:new Map(),units:new Map()};
+  for(const p of ui.pendingPieces) {
+    if(p.kind==='road')draft.roads.set(p.id,p.player);
+    else (p.kind==='knight'?draft.units:draft.buildings).set(p.id,p);
+  }
+  return draft;
 }
 
 export function boardTab(state, ui) {
@@ -213,6 +232,7 @@ export function boardTab(state, ui) {
     const brushBtn = (key, label, cls = '') => `<button class="chip ${cls} ${ui.brush === key ? 'on' : ''}" data-action="brush" data-brush="${key}">${label}</button>`;
     side = `
       <h3>Match your physical board</h3>
+      ${ui.pendingPieces ? `<p class="warn">Saving replaces builds with ${ui.pendingPieces.length} reviewed pieces. Cancel to keep current builds.</p>` : ''}
       <label class="photo-pick">Load board photo<input id="layout-photo" type="file" accept="image/*"></label>
       <p class="muted small">Pick a terrain or number, then click hexes. Or load a photo and review the suggestions.</p>
       <div class="chips">${TERRAINS.map((t) => brushBtn(`t:${t}`, TERRAIN_LABEL[t], `t-${t}`)).join('')}</div>
@@ -247,7 +267,7 @@ export function boardTab(state, ui) {
     <div class="seg-row" role="group" aria-label="Board tool">
       ${modeBtn('layout', 'Layout')}${modeBtn('settlement', 'Settlement', noBoard)}${modeBtn('city', 'City', noBoard)}${modeBtn('road', 'Road', noBoard)}${modeBtn('robber', 'Robber', noBoard)}
     </div>
-    <div class="board-layout"><div class="board-wrap">${boardSvg(state, ui)}</div><aside class="card board-side">${side}</aside></div>`;
+    <div class="board-layout"><div class="board-wrap">${boardSvg(previewState(state,ui), ui)}</div><aside class="card board-side">${side}</aside></div>`;
 }
 
 export function playersTab(state) {
@@ -304,7 +324,7 @@ export function playersTab(state) {
 
 const EVENT_TEXT = {
   GameStarted: (e) => `Game "${e.name}" started with ${e.players.length} players`,
-  BoardConfigured: () => 'Board layout saved',
+  BoardConfigured: e => e.pieces ? `Board saved with ${e.pieces.length} pieces` : 'Board layout saved',
   DiceRolled: (e) => `Dice rolled: ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,
   RollCorrected: (e) => `Roll corrected to ${e.d1} + ${e.d2} = ${e.d1 + e.d2}${eventLabel(e)}`,
   SettlementBuilt: (e, s) => `${playerName(s, e.player)} built a settlement on I${e.vertex}`,
