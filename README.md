@@ -2,6 +2,17 @@
 
 A local browser app that watches dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
 
+## Photo setup in 0.4.0
+
+Choose New game, set the player count and attach a board photo. Choose Review photo. The tracker processes the image in this browser and stores only the reviewed terrain and number data. You can also load a photo from Board → Layout and then save the draft.
+
+1. Include the whole island in good light. Shoot from above when possible, before placing pieces.
+2. Find opposite rows of three land tiles. Tap the centres of their four end tiles clockwise as in the diagram. Check the grid overlay and use Undo tap if needed.
+3. Choose Read board. Verify every suggestion against the tile crops. Correct terrain and token values with the menus. The missing and extra counts assume a standard tile supply. Blank tokens must be filled unless the tile is desert.
+4. Choose Use board to start with this layout. Add buildings and roads manually.
+
+This experimental reader uses perspective mapping, relative tile colours and rotated type templates. It assumes the standard terrain quantities for 19 or 30 tiles. Glare, camera angle, different artwork or covered numbers can cause mistakes. Amber indicates low confidence, not every possible error.
+
 ## Six players and Cities & Knights (0.3.0)
 
 Choose the rules and 3–6 players under New game. Five and six seats use a 30-hex board. Enter players clockwise, starting with the first roller. The dashboard identifies the paired player three seats ahead. Only the roller records dice. Existing saves retain base rules.
@@ -164,7 +175,7 @@ If the results are poor, use **Tuning**: raise the movement threshold if vibrati
 
 ## Not in this version
 
-- **Board recognition.** The layout, buildings and robber are entered by hand.
+- **Piece recognition.** Buildings, roads, knights and robber moves are entered by hand.
 - **Card inventories.** Trades, spending, steals and discards aren't tracked, so the app shows resources *produced*, never cards *held*.
 - **Bank shortages.** The rule is implemented and tested, but it isn't applied because the bank's stock is unknown. Totals show what the dice entitled players to.
 - **Starting resources** from the second settlement are not counted.

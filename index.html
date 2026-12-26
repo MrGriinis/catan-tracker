@@ -132,6 +132,11 @@
         <select name="count"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
       </label>
       <p class="small muted">Enter players in seating order, starting with whoever rolls first. Turns are inferred from this order.</p>
+      <label class="photo-pick">Board photo · optional
+        <input type="file" id="new-photo" accept="image/*">
+        <small>Choose the player count first. The photo stays on this device.</small>
+      </label>
+      <button class="btn tiny" id="clear-photo" type="button" hidden>Remove photo</button>
       <div id="player-rows"></div>
       <div class="row end">
         <button type="button" class="btn" id="new-game-cancel">Cancel</button>
