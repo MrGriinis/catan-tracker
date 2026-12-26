@@ -2,6 +2,10 @@
 
 A local browser app that watches dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
 
+## In-game photo updates in 0.6.0
+
+Choose Board → Update from photo. Match the four saved corners, then choose Compare builds. The tracker suggests additions and same-owner city upgrades. Tap a change to inspect it or Revert to exclude it. Use the map to correct an owner, remove a piece with Empty, or adjust knights manually. For a move, clear the old site and set the new one. Check knight strength and activation. Apply changes records one undoable event for future rolls. Terrain, robber location and previous production stay unchanged.
+
 ## Photo setup in 0.5.0
 
 Choose New game, set the player count and colours and attach a board photo. Choose Review photo. The tracker processes the image in this browser and stores only the reviewed layout and pieces. You can also load a photo from Board → Layout and then save the draft.

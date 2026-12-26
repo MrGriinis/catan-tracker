@@ -2,7 +2,7 @@
 // always replay(events). Corrections and undo are events too, so nothing is erased.
 // Production is derived during replay, so correcting a past roll or voiding a
 // building recalculates every later result automatically.
-import { loadBuilds } from './builds.js';
+import { loadBuilds, applyChanges } from './builds.js';
 import { startKnights, resolveEvent, updateCity, cities } from './knights.js';
 import { goods, desertHex } from './board.js';
 import {
@@ -122,6 +122,11 @@ const handlers = {
       else return 'Maximum of three walls';
     } else if (e.action === 'capital') t.capital = e.vertex;
     else t.priority = e.vertex;
+  },
+  BuildsUpdated(state, e) {
+    const error = applyChanges(state, e.changes);
+    if (error) return error;
+    updateAwards(state);
   },
   BoardConfigured(state, e) {
     if (e.hexes.length !== (state.players.length > 4 ? 30 : 19)) return 'Wrong board size';

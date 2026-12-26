@@ -1,7 +1,7 @@
 // Checks an event log from outside this browser: an imported file or a shared game link.
 // Anyone can create such data, and the views print numbers from it directly, so every
 // field a view relies on must have exactly the expected type before it is replayed.
-import { buildError } from './builds.js';
+import { buildError, validChanges } from './builds.js';
 import { limits } from './knights.js';
 import { TERRAINS, topology } from './board.js';
 
@@ -21,6 +21,7 @@ const validDice = e => isDie(e.d1) && isDie(e.d2)
   && (e.symbol === undefined || ['blue', 'green', 'yellow', 'ship'].includes(e.symbol));
 
 const CHECKS = {
+  BuildsUpdated: () => true,
   CityUpdated: e => isText(e.player) && isText(e.field) && Object.hasOwn(limits,e.field) && [1,-1].includes(e.delta),
   CitySelected: (e,shape) => ['wall','priority','capital'].includes(e.action) && isText(e.player) && isIndex(e.vertex,shape.vertices),
   GameStarted: (e) => [undefined,'base','knights'].includes(e.variant) && isText(e.name) && Array.isArray(e.players) && e.players.length <= 6
@@ -44,6 +45,8 @@ export function validEvents(events) {
     && isText(e.id) && isText(e.ts) && isText(e.origin)
     && (e.confidence == null || typeof e.confidence === 'number')
     && Object.hasOwn(CHECKS, e.type) && CHECKS[e.type](e,shape)
+    && (e.type !== 'BuildsUpdated' || (start && CHECKS.GameStarted(start)
+      && validChanges(e.changes, start.players, start.variant === 'knights')))
     && (e.type !== 'BoardConfigured' || e.pieces === undefined ||
       (start && CHECKS.GameStarted(start) && !buildError(e.pieces,start.players,start.variant==='knights')))
   ));

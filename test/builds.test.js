@@ -70,3 +70,61 @@ test('image samples distinguish roads and different sized pieces and ignore unse
   ]);
   assert.equal(scan(players.slice(1)).length, 1);
 });
+
+import { currentBuilds, changesBetween, suggestBuilds } from '../src/game/builds.js';
+
+test('photo comparison keeps missed pieces, conflicts and knight status', () => {
+  const upgrade = { ...pieces[3], kind: 'city' };
+  const road = { id: 1, kind: 'road', player: 'red' };
+  const next = suggestBuilds(pieces, [
+    { ...knight, active: false, strength: 1 },
+    { ...pieces[1], player: 'red' },
+    { ...pieces[2], kind: 'settlement' },
+    upgrade,
+    road,
+  ]);
+  assert.deepEqual(changesBetween(pieces, next), [
+    { before: pieces[3], after: upgrade },
+    { before: null, after: road },
+  ]);
+  assert.deepEqual(changesBetween(pieces, suggestBuilds(pieces, [])), []);
+});
+
+test('photo changes preserve previous rolls, manual strength, robber and undo together', () => {
+  const log = [
+    start,
+    board(pieces),
+    makeEvent('CityUpdated', { player: 'red', field: 'active', delta: 1 }),
+    makeEvent('DiceRolled', { d1: 1, d2: 2, symbol: 'ship' }),
+  ];
+  const old = replay(log);
+  const next = [{ ...knight, strength: 3 }, pieces[2], { ...pieces[3], kind: 'city' }];
+  const event = makeEvent('BuildsUpdated', { changes: changesBetween(currentBuilds(old), next) });
+  assert.ok(validEvents([...log, event]));
+  const state = replay([...log, event]);
+  assert.deepEqual(state.rejected, []);
+  assert.equal(state.ck.tracks.get('red').active, 4);
+  assert.equal(state.roads.size, 0);
+  assert.equal(state.buildings.get(12).kind, 'city');
+  assert.equal(state.robberHex, old.robberHex);
+  assert.deepEqual(state.rolls, old.rolls);
+  assert.deepEqual(state.board, old.board);
+  assert.equal(state.ck.ships, old.ck.ships);
+  const undo = replay([...log, event, makeEvent('EventVoided', { target: event.id })]);
+  assert.deepEqual(currentBuilds(undo), currentBuilds(old));
+  assert.equal(replay([...log, event, event]).rejected.length, 1);
+});
+
+test('malformed, duplicated or mismatched changes cannot enter shared games', () => {
+  const add = { before: null, after: knight };
+  for (const changes of [
+    [],
+    [add, add],
+    [{}],
+    [null],
+    [{ before: knight, after: pieces[2] }],
+    [{ before: null, after: { ...knight, id: 555 } }],
+  ]) {
+    assert.equal(validEvents([start, makeEvent('BuildsUpdated', { changes })]), false);
+  }
+});
