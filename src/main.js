@@ -1,3 +1,4 @@
+import { importPhoto } from './ui/boardPhoto.js';
 // App wiring: owns the current game, applies events, re-renders, and handles input.
 // All game logic lives in src/game and all recognition in src/vision.
 import { emptyBoard, randomBoard, checkBoard } from './game/board.js';
@@ -732,6 +733,8 @@ function playerRow(i) {
 function openNewGameDialog() {
   const form = $('#new-game-form');
   form.reset();
+  $('#clear-photo').hidden = true;
+  $('#new-game-form .primary').textContent = 'Start game';
   form.elements.name.value = `Game ${store.listGames().length + 1}`;
   form.elements.count.value = '4';
   $('#player-rows').innerHTML = [0, 1, 2, 3].map(playerRow).join('');
@@ -748,6 +751,24 @@ $('#new-game-cancel').addEventListener('click', () => $('#new-game-dialog').clos
 $('#new-game-dialog').addEventListener('cancel', (e) => {
   if (!gameId) e.preventDefault(); // A game must exist before anything can be recorded.
 });
+$('#clear-photo').onclick = () => {
+  $('#new-photo').value = '';
+  $('#new-photo').dispatchEvent(new Event('change'));
+};
+$('#new-photo').addEventListener('change', e => {
+  $('#clear-photo').hidden = !e.target.files.length;
+  $('#new-game-form .primary').textContent = e.target.files.length ? 'Review photo' : 'Start game';
+});
+document.addEventListener('change', e => {
+  if (e.target.id !== 'layout-photo' || !e.target.files.length) return;
+  const file = e.target.files[0];
+  e.target.value = '';
+  importPhoto(file,state.players,hexes => {
+    ui.draft = hexes;
+    render();
+    toast('Photo loaded. Check the board and choose Save layout.');
+  });
+});
 $('#new-game-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const form = e.target;
@@ -761,12 +782,22 @@ $('#new-game-form').addEventListener('submit', (e) => {
     toast('Each player needs a different colour.');
     return;
   }
-  const id = `g${Date.now().toString(36)}`;
-  const name = form.elements.name.value.trim() || 'Game';
-  store.createGame(id, name);
-  store.append(id, makeEvent('GameStarted', { gameId: id, name, players, variant: form.elements.variant.value }, { origin: 'manual', verified: true }));
-  $('#new-game-dialog').close();
-  openGame(id);
+  function start(hexes) {
+    const id = `g${Date.now().toString(36)}`;
+    const name = form.elements.name.value.trim() || 'Game';
+    store.createGame(id, name);
+    store.append(id, makeEvent('GameStarted', { gameId: id, name, players, variant: form.elements.variant.value }, { origin: 'manual', verified: true }));
+    if (hexes) {
+      store.append(id, makeEvent('BoardConfigured', { hexes, resetRobber:true }, { origin:'inference', verified:true }));
+      ui.tab = 'board';
+    }
+    $('#new-game-dialog').close();
+    $('#new-photo').value = '';
+    openGame(id);
+  }
+  const file = $('#new-photo').files[0];
+  if (file) importPhoto(file,players,start);
+  else start();
 });
 $('#frame-close').addEventListener('click', () => $('#frame-dialog').close());
 

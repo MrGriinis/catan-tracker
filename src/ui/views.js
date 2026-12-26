@@ -213,7 +213,8 @@ export function boardTab(state, ui) {
     const brushBtn = (key, label, cls = '') => `<button class="chip ${cls} ${ui.brush === key ? 'on' : ''}" data-action="brush" data-brush="${key}">${label}</button>`;
     side = `
       <h3>Match your physical board</h3>
-      <p class="muted small">Pick a terrain or number, then click hexes. Layout is entered by hand in this version.</p>
+      <label class="photo-pick">Load board photo<input id="layout-photo" type="file" accept="image/*"></label>
+      <p class="muted small">Pick a terrain or number, then click hexes. Or load a photo and review the suggestions.</p>
       <div class="chips">${TERRAINS.map((t) => brushBtn(`t:${t}`, TERRAIN_LABEL[t], `t-${t}`)).join('')}</div>
       <div class="chips">${[2, 3, 4, 5, 6, 8, 9, 10, 11, 12].map((n) => brushBtn(`n:${n}`, n)).join('')}</div>
       <div class="row">
