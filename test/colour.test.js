@@ -94,3 +94,25 @@ test('missing numbered die still allows an event preview without confirming', ()
   assert.equal(result.dice.find(d => d.colour === 'white').value,'green');
   assert.equal(result.values,undefined);
 });
+
+test('ignore blank board art but reject two readable yellow dice', () => {
+  const shot = frame('green','red');
+  for (let y=0;y<40;y++) for (let x=0;x<40;x++) {
+    shot.data.set(inks.yellow,4*(shot.width*y+x+95));
+  }
+  const result = detectDice(shot,{mode:'knights'});
+  assert.deepEqual(result.values,[4,1]);
+  assert.equal(result.symbol,'green');
+  for (let y=-4;y<=4;y++) for (let x=-4;x<=4;x++) {
+    shot.data.set(inks.red,4*(shot.width*(20+y)+115+x));
+  }
+  assert.equal(detectDice(shot,{mode:'knights'}).status,'too-many');
+});
+
+test('a dark corner beside a central red pip is not a second yellow pip', () => {
+  const shot = frame('green','red');
+  for (let y=-3;y<=3;y++) for (let x=-3;x<=3;x++) {
+    shot.data.set([40,40,40],4*(shot.width*(84+y)+129+x));
+  }
+  assert.deepEqual(detectDice(shot,{mode:'knights'}).values,[4,1]);
+});

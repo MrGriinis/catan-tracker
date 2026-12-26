@@ -592,10 +592,11 @@ function readColourSet(frame, opts) {
   const fail = status => ({status,dice,confidence:0,candidates:candidates.length});
   if (!candidates.length) return fail('no-dice');
   const required = opts.mode === 'knights' ? 3 : 2;
-  if (candidates.length > required) return fail('too-many');
-  for (const colours of [['red','blue'],['yellow'],['white']].slice(0,required)) {
-    const body = candidates.find(c => colours.includes(c.colour));
-    if (!body) continue;
+  // Test faces before counting extra objects. Board art can pass the body mask.
+  if (candidates.length > 12) return fail('too-many');
+  const groups = [['red','blue'],['yellow'],['white']].slice(0,required);
+  for (const body of candidates) {
+    if (!groups.some(group => group.includes(body.colour))) continue;
     const {rect,colour} = body;
     const pos = {...body,cx:rect.cx,cy:rect.cy};
     if (colour === 'white') {
@@ -608,6 +609,15 @@ function readColourSet(frame, opts) {
       if (colour === "yellow" && !read.confidence) {
         read = readPips(masks.red,width,height,rect,true);
       }
+      // A central red pip plus a clipped corner can masquerade as a diagonal two.
+      // Only override when the red ink independently confirms the central one.
+      if (colour === 'yellow' && read.value === 2) {
+        const distance = p => Math.hypot(p.x - rect.cx, p.y - rect.cy) / body.side;
+        if (read.pips.some(p => distance(p) < 0.11) && read.pips.some(p => distance(p) > 0.36)) {
+          const ink = readPips(masks.red,width,height,rect,true);
+          if (ink.value === 1 && ink.confidence >= opts.minConfidence && distance(ink.pips[0]) < 0.11) read = ink;
+        }
+      }
       if (read.confidence < opts.minConfidence || read.value === 6) {
         const lit = readLitFace(frame, masks[colour], body);
         // Side pips can also form a valid six with four on top.
@@ -615,10 +625,25 @@ function readColourSet(frame, opts) {
             (lit.value === 4 && lit.confidence >= 0.8 &&
              read.pips.some(p => p.y > rect.cy + body.side * 0.26)))) read = lit;
       }
+      // The red channel keeps white reflections bright while dark pips remain dark.
+      if (colour === 'red' && read.confidence < opts.minConfidence) {
+        const red = new Uint8Array(width * height);
+        for (let i=0; i<red.length; i++) red[i] = data[4*i];
+        const ink = readPips(red,width,height,rect);
+        if (ink.value === 1 && ink.confidence >= opts.minConfidence &&
+            Math.hypot(ink.pips[0].x-rect.cx,ink.pips[0].y-rect.cy) < body.side*0.12) read = ink;
+      }
       dice.push({...pos,value:read.confidence >= opts.minConfidence ? read.value : null,
         pips:read.pips,confidence:read.confidence,rawCount:read.value,reason:read.reason,
         view:{patch:read.patch,threshold:read.threshold,margin:read.margin,size:PATCH}});
     }
+  }
+  const readings = dice.splice(0);
+  for (const group of groups) {
+    const matches = readings.filter(d => group.includes(d.colour));
+    const valid = matches.filter(d => d.value != null);
+    if (valid.length > 1 || (matches.length > 1 && !valid.length)) return fail('too-many');
+    if (matches.length) dice.push(valid[0] ?? matches[0]);
   }
   if (dice.length !== required) return fail('incomplete');
   if (dice.some(d => d.value == null)) return fail('unreadable');
