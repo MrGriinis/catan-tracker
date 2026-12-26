@@ -2,14 +2,15 @@
 
 A local browser app that watches dice through a fixed camera, records each throw once, and calculates statistics and resource production for a physical Catan game. Everything runs on your computer: no accounts, no network calls and no dependencies.
 
-## Photo setup in 0.4.0
+## Photo setup in 0.5.0
 
-Choose New game, set the player count and attach a board photo. Choose Review photo. The tracker processes the image in this browser and stores only the reviewed terrain and number data. You can also load a photo from Board → Layout and then save the draft.
+Choose New game, set the player count and colours and attach a board photo. Choose Review photo. The tracker processes the image in this browser and stores only the reviewed layout and pieces. You can also load a photo from Board → Layout and then save the draft.
 
-1. Include the whole island in good light. Shoot from above when possible, before placing pieces.
+1. Include the whole island in good light. Shoot from above when possible with all builds visible.
 2. Find opposite rows of three land tiles. Tap the centres of their four end tiles clockwise as in the diagram. Check the grid overlay and use Undo tap if needed.
 3. Choose Read board. Verify every suggestion against the tile crops. Correct terrain and token values with the menus. The missing and extra counts assume a standard tile supply. Blank tokens must be filled unless the tile is desert.
-4. Choose Use board to start with this layout. Add buildings and roads manually.
+4. Choose Review builds. Tap an intersection or switch to Roads and tap an edge midpoint. Check the enlarged crop, select the owner and piece type, or choose empty to remove a suggestion. Tap empty dots to add missed builds. In Cities & Knights, set strength and activation manually. Guessed knights start inactive at strength 1.
+5. Choose Use board & pieces. In an existing game, Replace builds stages a replacement including active strength until Save layout. Tiles only keeps existing builds.
 
 This experimental reader uses perspective mapping, relative tile colours and rotated type templates. It assumes the standard terrain quantities for 19 or 30 tiles. Glare, camera angle, different artwork or covered numbers can cause mistakes. Amber indicates low confidence, not every possible error.
 
@@ -160,7 +161,7 @@ The event log is the only source of truth, and state is always `replay(events)`:
 - **Every event records its origin:** `camera`, `manual` or `simulated`.
 - **Replay re-checks the rules.** If an undo invalidates a later event, such as a city whose settlement was voided, that event is flagged on the Timeline.
 
-Future board recognition only needs to emit the existing events, such as `SettlementBuilt` with an intersection id.
+Reviewed pieces are saved together in BoardConfigured. Undo restores the previous layout and builds.
 
 ## Validate on real dice
 
@@ -175,7 +176,7 @@ If the results are poor, use **Tuning**: raise the movement threshold if vibrati
 
 ## Not in this version
 
-- **Piece recognition.** Buildings, roads, knights and robber moves are entered by hand.
+- **Piece recognition.** Colour and shape estimates can confuse cities, settlements and knights or miss roads along the coast. Check each owner and position. Robber moves are manual.
 - **Card inventories.** Trades, spending, steals and discards aren't tracked, so the app shows resources *produced*, never cards *held*.
 - **Bank shortages.** The rule is implemented and tested, but it isn't applied because the bank's stock is unknown. Totals show what the dice entitled players to.
 - **Starting resources** from the second settlement are not counted.

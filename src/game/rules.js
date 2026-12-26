@@ -18,6 +18,7 @@ function isSetup(state, player) {
 export function checkSettlement(state, player, vertex) {
   const { vertices, edges, hexes } = topology(state);
   if (!vertices[vertex]) return 'Unknown intersection';
+  if (state.units?.has(vertex)) return 'A knight occupies this intersection';
   if (state.buildings.has(vertex)) return 'Intersection is occupied';
   if (vertices[vertex].neighbors.some((n) => state.buildings.has(n))) {
     return 'Too close to another building (distance rule)';
@@ -46,7 +47,7 @@ export function checkRoad(state, player, edge) {
   for (const owner of state.roads.values()) if (owner === player) roadCount++;
   if (roadCount >= SUPPLY.road) return 'No roads left in supply';
   const connects = [e.a, e.b].some((v) => {
-    const b = state.buildings.get(v);
+    const b = state.buildings.get(v) ?? state.units?.get(v);
     if (b) return b.player === player;
     return vertices[v].edges.some((other) => state.roads.get(other) === player);
   });
@@ -135,7 +136,7 @@ export function longestRoad(state, player) {
   const { vertices, edges, hexes } = topology(state);
   const own = [...state.roads.entries()].filter(([, p]) => p === player).map(([e]) => e);
   const passable = (v) => {
-    const b = state.buildings.get(v);
+    const b = state.buildings.get(v) ?? state.units?.get(v);
     return !b || b.player === player;
   };
   const walk = (vertex, used) => {

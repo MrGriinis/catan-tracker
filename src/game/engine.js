@@ -2,6 +2,7 @@
 // always replay(events). Corrections and undo are events too, so nothing is erased.
 // Production is derived during replay, so correcting a past roll or voiding a
 // building recalculates every later result automatically.
+import { loadBuilds } from './builds.js';
 import { startKnights, resolveEvent, updateCity, cities } from './knights.js';
 import { goods, desertHex } from './board.js';
 import {
@@ -44,6 +45,7 @@ export function initialState() {
     players: [],
     board: null,
     robberHex: null,
+    units: new Map(),
     buildings: new Map(),
     roads: new Map(),
     knights: {},
@@ -123,6 +125,11 @@ const handlers = {
   },
   BoardConfigured(state, e) {
     if (e.hexes.length !== (state.players.length > 4 ? 30 : 19)) return 'Wrong board size';
+    if (e.pieces !== undefined) {
+      const error = loadBuilds(state,e.pieces);
+      if (error) return error;
+      updateAwards(state);
+    }
     state.board = e.hexes;
     if (state.ck && !state.ck.attacks) return;
     if (state.robberHex == null || e.resetRobber) state.robberHex = desertHex(e.hexes);

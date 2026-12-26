@@ -72,6 +72,7 @@ export function resolveEvent(state, symbol, first) {
     }
   }
   for (const t of ck.tracks.values()) t.active = 0;
+  for (const unit of state.units.values()) unit.active = false;
   ck.lastBattle = battle;
   return {battle};
 }

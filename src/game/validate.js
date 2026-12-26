@@ -1,6 +1,7 @@
 // Checks an event log from outside this browser: an imported file or a shared game link.
 // Anyone can create such data, and the views print numbers from it directly, so every
 // field a view relies on must have exactly the expected type before it is replayed.
+import { buildError } from './builds.js';
 import { limits } from './knights.js';
 import { TERRAINS, topology } from './board.js';
 
@@ -36,11 +37,14 @@ const CHECKS = {
 };
 
 export function validEvents(events) {
-  const shape = topology(Array.isArray(events) ? events.find(e => e?.type === 'GameStarted') ?? {} : {});
+  const start = Array.isArray(events) && events.find(e => e?.type === 'GameStarted');
+  const shape = topology(start || {});
   return Array.isArray(events) && events.every((e) => (
     e !== null && typeof e === 'object'
     && isText(e.id) && isText(e.ts) && isText(e.origin)
     && (e.confidence == null || typeof e.confidence === 'number')
     && Object.hasOwn(CHECKS, e.type) && CHECKS[e.type](e,shape)
+    && (e.type !== 'BoardConfigured' || e.pieces === undefined ||
+      (start && CHECKS.GameStarted(start) && !buildError(e.pieces,start.players,start.variant==='knights')))
   ));
 }
